@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Simulasi 3D Magnet TOP &amp; Posisi Piston TMA (4-Tak)</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #080c14;
+      color: #f1f5f9;
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 42% 45%, #162338 0%, #0a101b 58%, #05080f 100%);
+      touch-action: none;
+    }
+
+    /* Custom Scrollbar */
+    .custom-scroll::-webkit-scrollbar { width: 5px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.35); }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.45);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.7); }
+
+    /* Custom Crank Slider */
+    input[type="range"].crank-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #10b981 0%, #f59e0b 25%, #ef4444 50%, #38bdf8 75%, #10b981 100%);
+      outline: none;
+    }
+    input[type="range"].crank-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid #0284c7;
+      cursor: pointer;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.7);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].crank-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* Toggle Switch */
+    .toggle-checkbox:checked + .toggle-label { background-color: #0284c7; }
+    .toggle-checkbox:checked + .toggle-label .toggle-dot { transform: translateX(18px); }
+  </style>
+</head>
+<body class="select-none">
+
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- Top-Left Header & Camera Presets -->
+  <header class="fixed top-3 left-3 z-20 pointer-events-none flex flex-col gap-2 max-w-[calc(100vw-4.5rem)] sm:max-w-lg">
+    <div class="pointer-events-auto bg-slate-900/85 backdrop-blur-md border border-slate-700/60 rounded-2xl px-4 py-2.5 shadow-2xl flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center shrink-0">
+        <!-- Flywheel & TDC Icon -->
+        <svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="8" />
+          <circle cx="12" cy="12" r="2.5" />
+          <path d="M12 2v4M12 18v4M4 12h2M18 12h2" stroke-linecap="round" />
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-base font-bold text-slate-100 leading-tight truncate">
+          Simulasi 3D Magnet TOP &amp; Piston TMA
+        </h1>
+        <p class="text-[11px] sm:text-xs text-slate-400 truncate">
+          Sinkronisasi Tanda "T" Magnet, Kruk As, Piston &amp; Gigi Sentrik
+        </p>
+      </div>
+    </div>
+
+    <!-- Camera Presets -->
+    <div class="pointer-events-auto flex flex-wrap items-center gap-1.5">
+      <button id="cam-iso" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/40 backdrop-blur-md hover:bg-sky-500/30 transition active:scale-95">
+        Isometrik
+      </button>
+      <button id="cam-magnet" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/80 text-slate-300 border border-slate-700/60 backdrop-blur-md hover:bg-slate-800 transition active:scale-95">
+        Fokus Magnet (Tanda T)
+      </button>
+      <button id="cam-piston" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/80 text-slate-300 border border-slate-700/60 backdrop-blur-md hover:bg-slate-800 transition active:scale-95">
+        Fokus Piston (TMA / TMB)
+      </button>
+    </div>
+  </header>
+
+  <!-- Live Status HUD Pill (Bottom-Left) -->
+  <div class="fixed bottom-3 left-3 z-20 pointer-events-none flex flex-col gap-2">
+    <div id="top-alert-pill" class="pointer-events-auto hidden items-center gap-2 px-3.5 py-2 rounded-xl border backdrop-blur-md shadow-xl text-xs font-semibold">
+      <span id="top-alert-dot" class="w-2.5 h-2.5 rounded-full animate-ping"></span>
+      <span id="top-alert-text">POSISI TOP KOMPRESI (TMA)</span>
+    </div>
+    <div class="hidden sm:flex items-center gap-2 bg-slate-900/75 backdrop-blur-md border border-slate-800/80 rounded-xl px-3 py-1.5 text-[11px] text-slate-400">
+      <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+      <span>Geser: Putar 360° &bull; Scroll: Zoom &bull; Gunakan slider untuk memutar magnet</span>
+    </div>
+  </div>
+
+  <!-- Toggle Side Panel Button (Top-Right) -->
+  <button id="toggle-panel-btn" title="Buka / Tutup Panel Kontrol"
+    class="fixed top-3 right-3 z-30 w-10 h-10 rounded-xl bg-slate-900/90 backdrop-blur-md border border-slate-700/70 text-slate-200 hover:text-sky-400 hover:border-sky-500/50 shadow-xl flex items-center justify-center transition active:scale-95">
+    <svg id="panel-icon-close" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+    </svg>
+    <svg id="panel-icon-open" class="w-5 h-5 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+    </svg>
+  </button>
+
+  <!-- Right Side Interactive Control Panel -->
+  <aside id="control-panel"
+    class="fixed z-20 right-3 top-16 bottom-3 w-[calc(100vw-1.5rem)] sm:w-[375px] max-h-[calc(100vh-4.75rem)] bg-slate-900/90 backdrop-blur-xl border border-slate-700/60 rounded-2xl shadow-2xl flex flex-col overflow-hidden transition-all duration-300 ease-out">
+
+    <!-- Panel Header: Crank Rotation Controls -->
+    <div class="px-4 pt-4 pb-3 border-b border-slate-800/90 bg-slate-950/40 shrink-0 space-y-3">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] font-mono uppercase tracking-wider text-sky-400 font-semibold">
+          Putar Magnet (Siklus 720°)
+        </span>
+        <span id="angle-readout" class="text-xs font-mono font-bold px-2.5 py-0.5 rounded-md bg-slate-800 text-emerald-300 border border-slate-700">
+          0° (TMA)
+        </span>
+      </div>
+
+      <!-- Crank Angle Slider -->
+      <div>
+        <input id="crank-slider" type="range" min="0" max="720" step="1" value="0" class="crank-slider" />
+        <div class="flex justify-between text-[10px] font-mono text-slate-400 mt-1">
+          <span class="text-emerald-400 font-bold">0° TOP</span>
+          <span>180° TMB</span>
+          <span class="text-amber-400 font-bold">360° OVL</span>
+          <span>540° TMB</span>
+          <span class="text-emerald-400 font-bold">720°</span>
+        </div>
+      </div>
+
+      <!-- Play / Pause & Speed -->
+      <div class="flex items-center gap-2">
+        <button id="btn-play"
+          class="flex-1 py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white shadow-lg shadow-sky-900/40 transition flex items-center justify-center gap-1.5 active:scale-95">
+          <svg id="icon-play" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
+          </svg>
+          <svg id="icon-pause" class="w-3.5 h-3.5 hidden" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M5.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75A.75.75 0 007.25 3h-1.5zM12.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75a.75.75 0 00-.75-.75h-1.5z" />
+          </svg>
+          <span id="play-text">Putar Mesin</span>
+        </button>
+
+        <button id="btn-speed"
+          class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-mono font-semibold text-slate-200 border border-slate-700 transition active:scale-95">
+          0.5x Lambat
+        </button>
+      </div>
+    </div>
+
+    <!-- Scrollable Body -->
+    <div class="flex-1 overflow-y-auto custom-scroll p-4 space-y-4">
+
+      <!-- Quick Position Presets -->
+      <div class="space-y-2">
+        <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold">
+          Loncat ke Posisi Penting
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button data-angle="0" class="preset-btn p-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-left transition active:scale-95">
+            <div class="text-[11px] font-bold text-emerald-300">TOP Kompresi (0°)</div>
+            <div class="text-[10px] text-slate-300 mt-0.5">TMA • Klep Bebas ✅</div>
+          </button>
+          <button data-angle="360" class="preset-btn p-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-left transition active:scale-95">
+            <div class="text-[11px] font-bold text-amber-300">TOP Overlaping (360°)</div>
+            <div class="text-[10px] text-slate-300 mt-0.5">TMA • Klep Overlap ⚠️</div>
+          </button>
+          <button data-angle="180" class="preset-btn p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-left transition active:scale-95">
+            <div class="text-[11px] font-bold text-rose-300">TMB Usaha (180°)</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Piston Paling Bawah</div>
+          </button>
+          <button data-angle="540" class="preset-btn p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-left transition active:scale-95">
+            <div class="text-[11px] font-bold text-sky-300">TMB Hisap (540°)</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Klep IN Terbuka</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Telemetry Card -->
+      <div class="rounded-xl bg-slate-800/60 border border-slate-700/70 p-3.5 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold">
+            Status Real-Time
+          </span>
+          <span id="stroke-badge" class="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+            TOP KOMPRESI
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-[11px]">
+          <div class="bg-slate-900/75 rounded-lg p-2 border border-slate-700/50">
+            <div class="text-slate-400 text-[10px]">Tanda Magnet</div>
+            <div id="tel-magnet" class="font-mono font-bold text-emerald-400 mt-0.5">SEJAJAR "T"</div>
+          </div>
+          <div class="bg-slate-900/75 rounded-lg p-2 border border-slate-700/50">
+            <div class="text-slate-400 text-[10px]">Posisi Piston</div>
+            <div id="tel-piston" class="font-mono font-bold text-sky-300 mt-0.5">100% (TMA)</div>
+          </div>
+          <div class="bg-slate-900/75 rounded-lg p-2 border border-slate-700/50">
+            <div class="text-slate-400 text-[10px]">Tanda Gigi Sentrik</div>
+            <div id="tel-cam" class="font-mono font-bold text-emerald-300 mt-0.5">SEJAJAR (0°)</div>
+          </div>
+          <div class="bg-slate-900/75 rounded-lg p-2 border border-slate-700/50">
+            <div class="text-slate-400 text-[10px]">Klep IN / EX</div>
+            <div id="tel-valves" class="font-semibold text-slate-100 mt-0.5">Tutup / Tutup</div>
+          </div>
+        </div>
+
+        <!-- Piston Stroke Progress Bar -->
+        <div class="space-y-1">
+          <div class="flex justify-between text-[10px] text-slate-400">
+            <span>TMB (Bawah)</span>
+            <span class="text-sky-300 font-semibold">Tinggi Piston</span>
+            <span>TMA (Atas)</span>
+          </div>
+          <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-700/60">
+            <div id="piston-bar" class="h-full bg-gradient-to-r from-sky-500 to-emerald-400 transition-all duration-75" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dynamic Explanation Card -->
+      <div id="explain-card" class="rounded-xl bg-slate-800/45 border border-slate-700/60 p-3.5 space-y-2">
+        <h2 id="explain-title" class="text-xs font-bold text-white">
+          Apa itu Magnet TOP &amp; Piston TMA?
+        </h2>
+        <p id="explain-body" class="text-xs text-slate-300 leading-relaxed">
+          Saat garis <strong>"T" (TOP)</strong> di magnet sejajar dengan coakan panah di blok mesin, posisi <strong>piston berada tepat di puncak tertinggi (TMA / Titik Mati Atas)</strong>.
+        </p>
+        <div id="explain-tip" class="rounded-lg bg-emerald-500/10 border border-emerald-500/30 p-2.5 text-[11px] text-emerald-200 leading-relaxed">
+          <strong>Tips Bengkel:</strong> Di mesin 4-tak, tanda "T" bertemu 2 kali dalam 1 siklus (0° &amp; 360°). Untuk <strong>setel klep</strong> atau <strong>pasang keteng</strong>, wajib pakai <strong>TOP Kompresi (0°)</strong> di mana tanda gigi sentrik sejajar dan kedua klep bebas!
+        </div>
+      </div>
+
+      <!-- Visual Aids Toggles -->
+      <div class="rounded-xl bg-slate-800/40 border border-slate-700/50 p-3.5 space-y-3">
+        <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold">
+          Tampilan Visual 3D
+        </div>
+
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-200">Blok Silinder Transparan</span>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="toggle-cylinder" class="sr-only toggle-checkbox" checked />
+            <div class="toggle-label w-10 h-5 bg-slate-700 rounded-full transition-colors duration-200 flex items-center px-0.5">
+              <div class="toggle-dot w-4 h-4 bg-white rounded-full shadow transition-transform duration-200"></div>
+            </div>
+          </label>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-200">Garis TMA/TMB &amp; Label 3D</span>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="toggle-labels" class="sr-only toggle-checkbox" checked />
+            <div class="toggle-label w-10 h-5 bg-slate-700 rounded-full transition-colors duration-200 flex items-center px-0.5">
+              <div class="toggle-dot w-4 h-4 bg-white rounded-full shadow transition-transform duration-200"></div>
+            </div>
+          </label>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- Error Fallback -->
+  <div id="error-box" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-6">
+    <div class="max-w-md bg-slate-900 border border-rose-500/40 rounded-2xl p-6 text-center space-y-3">
+      <h3 class="text-lg font-bold text-rose-400">Gagal Memuat Simulasi 3D</h3>
+      <p id="error-msg" class="text-sm text-slate-300">Browser Anda mungkin tidak mendukung WebGL.</p>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    /**
+     * =========================================================================
+     * KONSTANTA KINEMATIKA MESIN 4-TAK
+     * Sumbu Kruk As = Sumbu X (Magnet di sisi kiri X = -2.45)
+     * Sumbu Silinder = Sumbu Y (Vertikal di X = 0, Z = 0)
+     * =========================================================================
+     */
+    const R_CRANK = 1.0;        // Jari-jari langkah kruk as (stroke = 2.0)
+    const L_ROD = 3.0;          // Panjang stang seher (connecting rod)
+    const PISTON_CROWN_H = 0.85;// Jarak dari pen seher ke puncak kepala piston
+    const TMA_CROWN_Y = R_CRANK + L_ROD + PISTON_CROWN_H; // 4.85
+    const TMB_CROWN_Y = -R_CRANK + L_ROD + PISTON_CROWN_H; // 2.85
+    const MAGNET_X = -2.55;     // Posisi X rotor magnet
+    const CAM_X = -1.45;        // Posisi X gigi sentrik (noken as)
+    const CAM_Y = 5.95;         // Posisi Y gigi sentrik
+
+    // Variabel Global Scene
+    let scene, camera, renderer, controls;
+    let crankAssembly, magnetGroup, camSprocketGroup;
+    let conrodGroup, pistonGroup;
+    let intakeValveGroup, exhaustValveGroup;
+    let sparkLight, sparkCoreMesh;
+    let cylinderGroup, guideGroup;
+    let pointerMat, camPointerMat;
+
+    // State Simulasi
+    let crankAngleDeg = 0;      // 0° hingga 720° (2 putaran kruk as = 1 siklus 4-tak)
+    let isPlaying = false;
+    let speedMultiplier = 0.5;  // 0.5x (Lambat) atau 1.5x (Normal)
+    let camTween = null;
+    const clock = new THREE.Clock();
+
+    const container = document.getElementById('canvas-container');
+
+    /**
+     * =========================================================================
+     * INISIALISASI SCENE, KAMERA, RENDERER & ORBIT CONTROLS
+     * =========================================================================
+     */
+    function initScene() {
+      scene = new THREE.Scene();
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+
+      camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 100);
+      camera.position.set(-5.2, 4.8, 9.2);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.minDistance = 4.5;
+      controls.maxDistance = 22;
+      controls.target.set(-0.6, 2.7, 0);
+      controls.update();
+
+      controls.addEventListener('start', () => {
+        camTween = null;
+      });
+
+      window.addEventListener('resize', () => {
+        const nw = container.clientWidth || window.innerWidth;
+        const nh = container.clientHeight || window.innerHeight;
+        camera.aspect = nw / nh;
+        camera.updateProjectionMatrix();
+        renderer.setSize(nw, nh);
+      });
+    }
+
+    /**
+     * =========================================================================
+     * PENCAHAYAAN STUDIO & GRID LANTAI
+     * =========================================================================
+     */
+    function buildLightingAndEnv() {
+      const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 0.95);
+      hemi.position.set(0, 14, 0);
+      scene.add(hemi);
+
+      const key = new THREE.DirectionalLight(0xffffff, 1.85);
+      key.position.set(6, 12, 9);
+      key.castShadow = true;
+      scene.add(key);
+
+      const fill = new THREE.DirectionalLight(0x38bdf8, 0.9);
+      fill.position.set(-9, 5, 5);
+      scene.add(fill);
+
+      const rim = new THREE.DirectionalLight(0xf59e0b, 0.6);
+      rim.position.set(4, -4, -8);
+      scene.add(rim);
+
+      const grid = new THREE.GridHelper(20, 24, 0x334155, 0x1e293b);
+      grid.position.y = -2.1;
+      grid.material.opacity = 0.4;
+      grid.material.transparent = true;
+      scene.add(grid);
+    }
+
+    /**
+     * =========================================================================
+     * HELPER LABEL TEKS 3D (SPRITE)
+     * =========================================================================
+     */
+    function createLabelSprite(text, {
+      bg = 'rgba(15, 23, 42, 0.9)',
+      border = '#38bdf8',
+      color = '#f8fafc',
+      fontSize = 28,
+      scale = 1.0
+    } = {}) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 340;
+      canvas.height = 92;
+      const ctx = canvas.getContext('2d');
+
+      const pad = 8;
+      const r = 18;
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(pad + r, pad);
+      ctx.lineTo(canvas.width - pad - r, pad);
+      ctx.quadraticCurveTo(canvas.width - pad, pad, canvas.width - pad, pad + r);
+      ctx.lineTo(canvas.width - pad, canvas.height - pad - r);
+      ctx.quadraticCurveTo(canvas.width - pad, canvas.height - pad, canvas.width - pad - r, canvas.height - pad);
+      ctx.lineTo(pad + r, canvas.height - pad);
+      ctx.quadraticCurveTo(pad, canvas.height - pad, pad, canvas.height - pad - r);
+      ctx.lineTo(pad, pad + r);
+      ctx.quadraticCurveTo(pad, pad, pad + r, pad);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = `700 ${fontSize}px "JetBrains Mono", monospace`;
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sp = new THREE.Sprite(mat);
+      sp.scale.set(1.75 * scale, 0.48 * scale, 1);
+      sp.renderOrder = 25;
+      return sp;
+    }
+
+    /**
+     * =========================================================================
+     * TEKSTUR PROSEDURAL BINGKAI MAGNET (TANDA "T", "F", "||")
+     * =========================================================================
+     */
+    function createMagnetRimTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 2048;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      // Dasar baja magnet gelap metalik
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, '#334155');
+      grad.addColorStop(0.5, '#475569');
+      grad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Garis bubutan halus
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 2;
+      for (let y = 12; y < 256; y += 14) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+
+      // Garis pembantu setiap 15°
+      for (let deg = 0; deg < 360; deg += 15) {
+        const x = (deg / 360) * canvas.width;
+        ctx.strokeStyle = 'rgba(148,163,184,0.35)';
+        ctx.lineWidth = deg % 90 === 0 ? 4 : 2;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, 42);
+        ctx.stroke();
+      }
+
+      // Fungsi gambar tanda timing di sudut tertentu (0° = posisi atas / pointer)
+      function drawTimingMark(degFromTop, label, color, subText = '') {
+        const normDeg = ((degFromTop % 360) + 360) % 360;
+        const x = (normDeg / 360) * canvas.width;
+
+        // Garis indeks tebal
+        ctx.fillStyle = color;
+        ctx.fillRect(x - 6, 18, 12, 130);
+
+        // Label huruf besar
+        ctx.font = '800 84px "JetBrains Mono", monospace';
+        ctx.fillStyle = color;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, x + 16, 86);
+
+        if (subText) {
+          ctx.font = '700 32px "Inter", sans-serif';
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillText(subText, x + 16, 152);
+        }
+      }
+
+      // Tanda "T" (TOP / TMA) tepat di 0° (diatur sejajar pointer atas)
+      drawTimingMark(0, 'T', '#10b981', 'TOP / TMA');
+      // Tanda "F" (Fire / Pengapian) sekitar 15° sebelum T
+      drawTimingMark(15, 'F', '#f59e0b', 'API');
+      // Tanda "||" (Advance) sekitar 32° sebelum T
+      drawTimingMark(32, '||', '#38bdf8', 'ADV');
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    /**
+     * =========================================================================
+     * PEMBUATAN KRUK AS (CRANKSHAFT) & MAGNET (FLYWHEEL)
+     * =========================================================================
+     */
+    function buildCrankAndMagnet() {
+      crankAssembly = new THREE.Group();
+      scene.add(crankAssembly);
+
+      const steelMat = new THREE.MeshStandardMaterial({
+        color: 0x94a3b8,
+        metalness: 0.88,
+        roughness: 0.24
+      });
+      const darkSteelMat = new THREE.MeshStandardMaterial({
+        color: 0x475569,
+        metalness: 0.82,
+        roughness: 0.34
+      });
+
+      // Poros utama kruk as (dari sisi kanan ke magnet di kiri)
+      const mainShaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.28, 4.4, 32),
+        steelMat
+      );
+      mainShaft.rotation.z = Math.PI / 2;
+      mainShaft.position.x = -0.8;
+      crankAssembly.add(mainShaft);
+
+      // 2 Daun Kruk As (Crank Webs) di kiri & kanan stang seher
+      const webGeo = new THREE.CylinderGeometry(1.42, 1.42, 0.28, 48);
+      const webLeft = new THREE.Mesh(webGeo, darkSteelMat);
+      webLeft.rotation.z = Math.PI / 2;
+      webLeft.position.x = -0.45;
+      crankAssembly.add(webLeft);
+
+      const webRight = new THREE.Mesh(webGeo, darkSteelMat);
+      webRight.rotation.z = Math.PI / 2;
+      webRight.position.x = 0.45;
+      crankAssembly.add(webRight);
+
+      // Pin Big-End Kruk As di (0, +R_CRANK, 0) saat sudut = 0° (TMA)
+      const crankPin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.26, 0.26, 0.96, 24),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.85, roughness: 0.2 })
+      );
+      crankPin.rotation.z = Math.PI / 2;
+      crankPin.position.set(0, R_CRANK, 0);
+      crankAssembly.add(crankPin);
+
+      // Gigi Sentrik Bawah (Crank Timing Gear) di X = CAM_X
+      const crankGear = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.46, 0.46, 0.18, 18),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.8, roughness: 0.3 })
+      );
+      crankGear.rotation.z = Math.PI / 2;
+      crankGear.position.x = CAM_X;
+      crankAssembly.add(crankGear);
+
+      // ===================== ROTOR MAGNET (FLYWHEEL) =====================
+      magnetGroup = new THREE.Group();
+      magnetGroup.position.x = MAGNET_X;
+      crankAssembly.add(magnetGroup);
+
+      const rimTex = createMagnetRimTexture();
+      const magRadius = 1.62;
+      const magWidth = 0.88;
+
+      // Dinding silinder luar magnet dengan tekstur tanda T / F / ||
+      // CylinderGeometry default sumbu Y -> rotasi Z = -PI/2 agar sumbu X, dan rotasi X agar 0° tekstur ada tepat di atas (+Y)
+      const magRimGeo = new THREE.CylinderGeometry(magRadius, magRadius, magWidth, 64, 1, true);
+      const magRimMat = new THREE.MeshStandardMaterial({
+        map: rimTex,
+        metalness: 0.65,
+        roughness: 0.35,
+        side: THREE.DoubleSide
+      });
+      const magRim = new THREE.Mesh(magRimGeo, magRimMat);
+      magRim.rotation.z = Math.PI / 2;
+      // Kalibrasi agar tanda "T" (u=0) berada tepat di puncak atas (+Y) saat crankAngleDeg = 0
+      magRim.rotation.x = Math.PI / 2;
+      magnetGroup.add(magRim);
+
+      // Tutup wajah kiri & kanan magnet
+      const magFaceMat = new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        metalness: 0.8,
+        roughness: 0.32
+      });
+      const magCapLeft = new THREE.Mesh(new THREE.CircleGeometry(magRadius, 64), magFaceMat);
+      magCapLeft.rotation.y = -Math.PI / 2;
+      magCapLeft.position.x = -magWidth / 2;
+      magnetGroup.add(magCapLeft);
+
+      const magCapRight = new THREE.Mesh(new THREE.CircleGeometry(magRadius, 64), magFaceMat);
+      magCapRight.rotation.y = Math.PI / 2;
+      magCapRight.position.x = magWidth / 2;
+      magnetGroup.add(magCapRight);
+
+      // Mur pengunci magnet (Hex Nut) + indikator garis jari-jari di wajah kiri magnet
+      const hexNut = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.42, 0.32, 6),
+        steelMat
+      );
+      hexNut.rotation.z = Math.PI / 2;
+      hexNut.position.x = -magWidth / 2 - 0.14;
+      magnetGroup.add(hexNut);
+
+      // Garis hijau terang di wajah kiri magnet mengarah ke tanda "T" (+Y)
+      const faceStripe = new THREE.Mesh(
+        new THREE.BoxGeometry(0.05, 1.15, 0.10),
+        new THREE.MeshBasicMaterial({ color: 0x10b981 })
+      );
+      faceStripe.position.set(-magWidth / 2 - 0.02, 0.95, 0);
+      magnetGroup.add(faceStripe);
+
+      // Tonjolan Pulser (Reluctor Pick-up Strip) di lingkar luar magnet dekat tanda F
+      const pulserStrip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.08, 0.45),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.85, roughness: 0.25 })
+      );
+      const pulserRad = (15 * Math.PI) / 180;
+      pulserStrip.position.set(0.22, Math.cos(pulserRad) * (magRadius + 0.03), Math.sin(pulserRad) * (magRadius + 0.03));
+      pulserStrip.rotation.x = pulserRad;
+      magnetGroup.add(pulserStrip);
+
+      // ===================== COAKAN / POINTER LUBANG INTIP (STATIS) =====================
+      const housingGroup = new THREE.Group();
+      scene.add(housingGroup);
+
+      // Cincin bak magnet tipis (statis) di bagian atas sebagai rumah lubang intip
+      const pointerHolder = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.28, 0.56),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.5 })
+      );
+      pointerHolder.position.set(MAGNET_X, magRadius + 0.32, 0);
+      housingGroup.add(pointerHolder);
+
+      // Jarum / Segitiga Panah Indeks Coakan Blok
+      pointerMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+      const pointerCone = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.34, 4), pointerMat);
+      pointerCone.rotation.x = Math.PI; // Menunjuk ke bawah tepat ke tanda "T"
+      pointerCone.position.set(MAGNET_X, magRadius + 0.14, 0);
+      housingGroup.add(pointerCone);
+    }
+
+    /**
+     * =========================================================================
+     * PEMBUATAN STANG SEHER (CONROD) & PISTON (SEHER)
+     * =========================================================================
+     */
+    function buildConrodAndPiston() {
+      // Stang Seher (pivot di big-end)
+      conrodGroup = new THREE.Group();
+      scene.add(conrodGroup);
+
+      const rodMat = new THREE.MeshStandardMaterial({
+        color: 0xb45309,
+        metalness: 0.78,
+        roughness: 0.35
+      });
+
+      // Batang I-Beam stang seher memanjang sepanjang +Y lokal dari 0 ke L_ROD
+      const rodShaft = new THREE.Mesh(new THREE.BoxGeometry(0.26, L_ROD, 0.34), rodMat);
+      rodShaft.position.y = L_ROD / 2;
+      conrodGroup.add(rodShaft);
+
+      // Ring Big-End (bawah) & Small-End (atas)
+      const bigEnd = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.34, 24), rodMat);
+      bigEnd.rotation.z = Math.PI / 2;
+      conrodGroup.add(bigEnd);
+
+      const smallEnd = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.34, 24), rodMat);
+      smallEnd.rotation.z = Math.PI / 2;
+      smallEnd.position.y = L_ROD;
+      conrodGroup.add(smallEnd);
+
+      // ===================== PISTON (SEHER) =====================
+      pistonGroup = new THREE.Group();
+      scene.add(pistonGroup);
+
+      const pistonMat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        metalness: 0.82,
+        roughness: 0.24
+      });
+
+      // Badan piston (pusat grup = sumbu pen seher)
+      const pistonBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.12, 1.12, 1.55, 48),
+        pistonMat
+      );
+      pistonBody.position.y = 0.08; // Puncak kepala piston di y lokal = +0.855 (PISTON_CROWN_H)
+      pistonGroup.add(pistonBody);
+
+      // 3 Ring Piston visual di bagian atas seher
+      const ringColors = [0xf43f5e, 0x334155, 0xf59e0b];
+      [0.64, 0.46, 0.28].forEach((ry, idx) => {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(1.13, 0.035, 10, 48),
+          new THREE.MeshStandardMaterial({ color: ringColors[idx], metalness: 0.85, roughness: 0.25 })
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = ry;
+        pistonGroup.add(ring);
+      });
+
+      // Pen Seher
+      const wristPin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.22, 2.28, 24),
+        new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.9, roughness: 0.2 })
+      );
+      wristPin.rotation.z = Math.PI / 2;
+      pistonGroup.add(wristPin);
+    }
+
+    /**
+     * =========================================================================
+     * BLOK SILINDER TRANSPARAN, BUSI, KLEP IN/EX, & GIGI SENTRIK (NOKEN AS)
+     * =========================================================================
+     */
+    function buildCylinderAndValvetrain() {
+      // Blok Silinder Transparan
+      cylinderGroup = new THREE.Group();
+      scene.add(cylinderGroup);
+
+      const cylH = 3.15;
+      const cylMat = new THREE.MeshPhysicalMaterial({
+        color: 0x38bdf8,
+        metalness: 0.1,
+        roughness: 0.15,
+        transparent: true,
+        opacity: 0.18,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const cylWall = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.22, cylH, 48, 1, true), cylMat);
+      cylWall.position.y = 3.55;
+      cylinderGroup.add(cylWall);
+
+      // Bibir atas & bawah silinder
+      const rimMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.4 });
+      const topEdge = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.025, 12, 48), rimMat);
+      topEdge.rotation.x = Math.PI / 2;
+      topEdge.position.y = 5.12;
+      cylinderGroup.add(topEdge);
+
+      // ===================== BUSI (SPARK PLUG) =====================
+      const sparkGroup = new THREE.Group();
+      sparkGroup.position.set(0, 5.45, 0);
+      scene.add(sparkGroup);
+
+      const plugBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.14, 0.7, 16),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 })
+      );
+      plugBody.position.y = 0.25;
+      sparkGroup.add(plugBody);
+
+      sparkCoreMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.22, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.0 })
+      );
+      sparkCoreMesh.position.y = -0.32;
+      sparkGroup.add(sparkCoreMesh);
+
+      sparkLight = new THREE.PointLight(0xfde047, 0, 5);
+      sparkLight.position.set(0, 5.05, 0);
+      scene.add(sparkLight);
+
+      // ===================== KLEP IN (BIRU) & KLEP EX (ORANYE) =====================
+      function createValve(colorHex) {
+        const g = new THREE.Group();
+        const mat = new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.75, roughness: 0.25 });
+        const head = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.12, 0.14, 24), mat);
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.25, 16), mat);
+        stem.position.y = 0.65;
+        g.add(head, stem);
+        return g;
+      }
+
+      // Klep IN di belakang (-Z), Klep EX di depan (+Z)
+      intakeValveGroup = createValve(0x38bdf8);
+      intakeValveGroup.position.set(0, 5.22, -0.58);
+      intakeValveGroup.rotation.x = -0.18;
+      scene.add(intakeValveGroup);
+
+      exhaustValveGroup = createValve(0xf97316);
+      exhaustValveGroup.position.set(0, 5.22, 0.58);
+      exhaustValveGroup.rotation.x = 0.18;
+      scene.add(exhaustValveGroup);
+
+      // ===================== GIGI SENTRIK (CAM SPROCKET) & RANTAI KETENG =====================
+      camSprocketGroup = new THREE.Group();
+      camSprocketGroup.position.set(CAM_X, CAM_Y, 0);
+      scene.add(camSprocketGroup);
+
+      const camRadius = 0.92; // 2x jari-jari crank gear -> rasio putaran 2:1
+      const camDisc = new THREE.Mesh(
+        new THREE.CylinderGeometry(camRadius, camRadius, 0.16, 36),
+        new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.28 })
+      );
+      camDisc.rotation.z = Math.PI / 2;
+      camSprocketGroup.add(camDisc);
+
+      // Tanda Titik TOP pada Gigi Sentrik (menghadap +Y saat 0° TOP Kompresi)
+      const camTopDot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0x10b981 })
+      );
+      camTopDot.position.set(-0.1, camRadius - 0.18, 0);
+      camSprocketGroup.add(camTopDot);
+
+      const camStripe = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.45, 0.08),
+        new THREE.MeshBasicMaterial({ color: 0x10b981 })
+      );
+      camStripe.position.set(0, camRadius - 0.22, 0);
+      camSprocketGroup.add(camStripe);
+
+      // Pointer Statis Gigi Sentrik (sejajar tanda TOP di 0°)
+      camPointerMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+      const camPointer = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 4), camPointerMat);
+      camPointer.rotation.x = Math.PI;
+      camPointer.position.set(CAM_X, CAM_Y + camRadius + 0.18, 0);
+      scene.add(camPointer);
+
+      // Rantai Keteng (Timing Chain) penghubung Crank Gear -> Cam Sprocket
+      const chainMat = new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.75 });
+      const chainPts1 = [new THREE.Vector3(CAM_X, 0, -0.46), new THREE.Vector3(CAM_X, CAM_Y, -camRadius)];
+      const chainPts2 = [new THREE.Vector3(CAM_X, 0, 0.46), new THREE.Vector3(CAM_X, CAM_Y, camRadius)];
+      scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(chainPts1), chainMat));
+      scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(chainPts2), chainMat));
+    }
+
+    /**
+     * =========================================================================
+     * GARIS REFERENSI TMA / TMB & LABEL 3D
+     * =========================================================================
+     */
+    function buildGuidesAndLabels() {
+      guideGroup = new THREE.Group();
+      scene.add(guideGroup);
+
+      // Cincin Referensi TMA (Hijau Emerald)
+      const tmaRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.36, 0.025, 10, 48),
+        new THREE.MeshBasicMaterial({ color: 0x10b981 })
+      );
+      tmaRing.rotation.x = Math.PI / 2;
+      tmaRing.position.y = TMA_CROWN_Y;
+      guideGroup.add(tmaRing);
+
+      // Cincin Referensi TMB (Biru/Rose)
+      const tmbRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.36, 0.025, 10, 48),
+        new THREE.MeshBasicMaterial({ color: 0xf43f5e })
+      );
+      tmbRing.rotation.x = Math.PI / 2;
+      tmbRing.position.y = TMB_CROWN_Y;
+      guideGroup.add(tmbRing);
+
+      // Label 3D
+      const lblTMA = createLabelSprite('TMA (Titik Mati Atas)', { border: '#10b981', color: '#a7f3d0', scale: 0.92 });
+      lblTMA.position.set(2.35, TMA_CROWN_Y, 0);
+      guideGroup.add(lblTMA);
+
+      const lblTMB = createLabelSprite('TMB (Titik Mati Bawah)', { border: '#f43f5e', color: '#fecdd3', scale: 0.92 });
+      lblTMB.position.set(2.35, TMB_CROWN_Y, 0);
+      guideGroup.add(lblTMB);
+
+      const lblMagnet = createLabelSprite('Coakan Tanda "T" Magnet', { border: '#10b981', color: '#ffffff', scale: 0.9 });
+      lblMagnet.position.set(MAGNET_X, 2.55, 0);
+      guideGroup.add(lblMagnet);
+
+      const lblCam = createLabelSprite('Gigi Sentrik (1/2 Putaran)', { border: '#38bdf8', color: '#bae6fd', scale: 0.85 });
+      lblCam.position.set(CAM_X, CAM_Y + 1.55, 0);
+      guideGroup.add(lblCam);
+    }
+
+    /**
+     * =========================================================================
+     * UPDATE KINEMATIKA 3D & TELEMETRI UI BERDASARKAN SUDUT KRUK AS (0°–720°)
+     * =========================================================================
+     */
+    function updateKinematics(angleDeg) {
+      const deg = ((angleDeg % 720) + 720) % 720;
+      const rad = (deg * Math.PI) / 180;
+
+      // 1. Putar Kruk As & Magnet mengelilingi sumbu X
+      // Rotasi X negatif agar saat sudut bertambah, tanda "F" lewat dulu lalu "T" sejajar pointer
+      crankAssembly.rotation.x = -rad;
+
+      // 2. Putar Gigi Sentrik pada 1/2 kecepatan kruk as (2 putaran magnet = 1 putaran noken as)
+      camSprocketGroup.rotation.x = -rad / 2;
+
+      // 3. Hitung posisi persis Pin Kruk As & Piston
+      // Saat rad = 0: crankPin = (0, +R_CRANK, 0) -> Piston di TMA!
+      const pinY = Math.cos(rad) * R_CRANK;
+      const pinZ = -Math.sin(rad) * R_CRANK;
+
+      const pistonPinY = pinY + Math.sqrt(L_ROD * L_ROD - pinZ * pinZ);
+      pistonGroup.position.set(0, pistonPinY, 0);
+
+      // 4. Orientasikan Stang Seher (Conrod) dari Pin Kruk As ke Pen Seher
+      conrodGroup.position.set(0, pinY, pinZ);
+      const rodTiltX = Math.atan2(-pinZ, pistonPinY - pinY);
+      conrodGroup.rotation.x = -rodTiltX;
+
+      // 5. Gerakan Klep IN & EX dalam siklus 720°:
+      // 0°–180° = Usaha (kedua klep tutup)
+      // 180°–360° = Buang (Klep EX membuka)
+      // 360°–540° = Hisap (Klep IN membuka)
+      // 540°–720° = Kompresi (kedua klep tutup)
+      let inLift = 0;
+      let exLift = 0;
+
+      if (deg >= 170 && deg <= 375) {
+        const phase = (deg - 170) / (375 - 170);
+        exLift = Math.sin(phase * Math.PI) * 0.42;
+      }
+      if (deg >= 345 && deg <= 555) {
+        const phase = (deg - 345) / (555 - 345);
+        inLift = Math.sin(phase * Math.PI) * 0.42;
+      }
+
+      intakeValveGroup.position.y = 5.22 - inLift;
+      exhaustValveGroup.position.y = 5.22 - exLift;
+
+      // 6. Kilatan Busi tepat sekitar 705°–720° / 0°–10° (tanda F ke T di TOP Kompresi)
+      const nearFire = (deg >= 702 || deg <= 12);
+      if (nearFire) {
+        const intensity = deg >= 702 ? (deg - 702) / 18 : 1 - deg / 12;
+        sparkLight.intensity = intensity * 6;
+        sparkCoreMesh.material.opacity = intensity * 0.95;
+      } else {
+        sparkLight.intensity = 0;
+        sparkCoreMesh.material.opacity = 0;
+      }
+
+      // 7. Update Warna Pointer & UI Telemetri
+      const magnetAngle = deg % 360;
+      const isAtT = magnetAngle <= 6 || magnetAngle >= 354;
+      const isAtF = magnetAngle >= 340 && magnetAngle <= 352;
+      const isTopKompresi = deg <= 8 || deg >= 712;
+      const isTopOverlap = deg >= 352 && deg <= 368;
+
+      pointerMat.color.setHex(isAtT ? 0x10b981 : isAtF ? 0xf59e0b : 0x64748b);
+      camPointerMat.color.setHex(isTopKompresi ? 0x10b981 : isTopOverlap ? 0xf59e0b : 0x64748b);
+
+      // Persentase tinggi piston (0% = TMB, 100% = TMA)
+      const pistonPct = Math.round(((pistonPinY - (-R_CRANK + L_ROD)) / (2 * R_CRANK)) * 100);
+
+      // Update DOM
+      document.getElementById('angle-readout').textContent = `${Math.round(deg)}° ${isAtT ? '(TMA)' : pistonPct <= 2 ? '(TMB)' : ''}`;
+      document.getElementById('piston-bar').style.width = `${pistonPct}%`;
+      document.getElementById('tel-piston').textContent =
+        pistonPct >= 99 ? '100% (TMA)' : pistonPct <= 1 ? '0% (TMB)' : `${pistonPct}% Langkah`;
+
+      const telMag = document.getElementById('tel-magnet');
+      if (isAtT) {
+        telMag.textContent = 'SEJAJAR "T" ✅';
+        telMag.className = 'font-mono font-bold text-emerald-400 mt-0.5';
+      } else if (isAtF) {
+        telMag.textContent = 'SEJAJAR "F" (API)';
+        telMag.className = 'font-mono font-bold text-amber-400 mt-0.5';
+      } else {
+        telMag.textContent = `${Math.round(magnetAngle)}° dari T`;
+        telMag.className = 'font-mono font-bold text-slate-300 mt-0.5';
+      }
+
+      const telCam = document.getElementById('tel-cam');
+      if (isTopKompresi) {
+        telCam.textContent = 'SEJAJAR TOP ✅';
+        telCam.className = 'font-mono font-bold text-emerald-400 mt-0.5';
+      } else if (isTopOverlap) {
+        telCam.textContent = 'TERBALIK 180° ⚠️';
+        telCam.className = 'font-mono font-bold text-amber-400 mt-0.5';
+      } else {
+        telCam.textContent = `${Math.round(deg / 2)}°`;
+        telCam.className = 'font-mono font-bold text-slate-300 mt-0.5';
+      }
+
+      const inText = inLift > 0.04 ? 'Buka' : 'Tutup';
+      const exText = exLift > 0.04 ? 'Buka' : 'Tutup';
+      document.getElementById('tel-valves').textContent = `IN: ${inText} / EX: ${exText}`;
+
+      // Badge Langkah 4-Tak & Alert Pill
+      const strokeBadge = document.getElementById('stroke-badge');
+      const alertPill = document.getElementById('top-alert-pill');
+      const alertDot = document.getElementById('top-alert-dot');
+      const alertText = document.getElementById('top-alert-text');
+      const expTitle = document.getElementById('explain-title');
+      const expBody = document.getElementById('explain-body');
+
+      if (isTopKompresi) {
+        strokeBadge.textContent = 'TOP KOMPRESI';
+        strokeBadge.className = 'text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        alertPill.className = 'pointer-events-auto flex items-center gap-2 px-3.5 py-2 rounded-xl border border-emerald-500/50 bg-emerald-950/85 text-emerald-200 backdrop-blur-md shadow-xl text-xs font-semibold';
+        alertDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping';
+        alertText.textContent = 'TOP KOMPRESI (0°): Tanda "T" Sejajar + Piston TMA + Klep Bebas ✅';
+        expTitle.textContent = 'TOP Kompresi (0°) — Posisi TMA yang Benar!';
+        expBody.innerHTML = 'Tanda <strong>"T"</strong> di magnet sejajar coakan, <strong>piston tepat di TMA (paling atas)</strong>, tanda gigi sentrik sejajar di atas, dan <strong>kedua klep tertutup rapat</strong>. Inilah posisi yang tepat untuk menyetel celah klep!';
+      } else if (isTopOverlap) {
+        strokeBadge.textContent = 'TOP OVERLAPING';
+        strokeBadge.className = 'text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40';
+        alertPill.className = 'pointer-events-auto flex items-center gap-2 px-3.5 py-2 rounded-xl border border-amber-500/50 bg-amber-950/85 text-amber-200 backdrop-blur-md shadow-xl text-xs font-semibold';
+        alertDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping';
+        alertText.textContent = 'TOP OVERLAPING (360°): Piston TMA, tapi Klep Tertekan ⚠️';
+        expTitle.textContent = 'Hati-hati: Ini TOP Overlaping (360°)!';
+        expBody.innerHTML = 'Meskipun tanda <strong>"T"</strong> magnet sejajar dan piston di <strong>TMA</strong>, lihat <strong>gigi sentriknya terbalik 180°</strong> dan kedua klep sedang bertukar posisi (overlap). Putar magnet 1 putaran penuh lagi (360°) untuk mendapat TOP Kompresi.';
+      } else {
+        alertPill.className = 'hidden';
+        if (deg < 180) {
+          strokeBadge.textContent = 'LANGKAH USAHA';
+          strokeBadge.className = 'text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 border border-rose-500/30';
+          expTitle.textContent = 'Langkah Usaha (Power) — Piston Turun ke TMB';
+          expBody.innerHTML = 'Setelah busi memercikkan api di sekitar tanda <strong>"F"</strong>, ledakan mendorong piston turun dari <strong>TMA menuju TMB</strong>. Kedua klep tetap tertutup rapat.';
+        } else if (deg < 360) {
+          strokeBadge.textContent = 'LANGKAH BUANG';
+          strokeBadge.className = 'text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-orange-500/20 text-orange-300 border border-orange-500/30';
+          expTitle.textContent = 'Langkah Buang (Exhaust) — Piston Naik ke TMA';
+          expBody.innerHTML = 'Klep buang (<strong>EX - Oranye</strong>) terbuka saat piston naik dari TMB menuju TMA untuk mendorong gas sisa pembakaran keluar knalpot.';
+        } else if (deg < 540) {
+          strokeBadge.textContent = 'LANGKAH HISAP';
+          strokeBadge.className = 'text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-500/30';
+          expTitle.textContent = 'Langkah Hisap (Intake) — Piston Turun ke TMB';
+          expBody.innerHTML = 'Klep masuk (<strong>IN - Biru</strong>) terbuka penuh saat piston turun dari TMA ke TMB untuk menghisap campuran udara dan bahan bakar.';
+        } else {
+          strokeBadge.textContent = 'LANGKAH KOMPRESI';
+          strokeBadge.className = 'text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30';
+          expTitle.textContent = 'Langkah Kompresi — Menuju TOP & TMA';
+          expBody.innerHTML = 'Kedua klep tertutup rapat. Piston naik memampatkan bahan bakar menuju <strong>TMA</strong>. Perhatikan tanda <strong>"F"</strong> lalu <strong>"T"</strong> di magnet mulai mendekati coakan atas!';
+        }
+      }
+    }
+
+    /**
+     * =========================================================================
+     * TRANSISI KAMERA & PENGATURAN UI
+     * =========================================================================
+     */
+    function animateCameraTo(pos, target) {
+      camTween = {
+        startPos: camera.position.clone(),
+        endPos: new THREE.Vector3(pos.x, pos.y, pos.z),
+        startTarget: controls.target.clone(),
+        endTarget: new THREE.Vector3(target.x, target.y, target.z),
+        progress: 0
+      };
+    }
+
+    function setActiveCamBtn(id) {
+      document.querySelectorAll('.cam-btn').forEach((btn) => {
+        btn.className = btn.id === id
+          ? 'cam-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/40 backdrop-blur-md hover:bg-sky-500/30 transition active:scale-95'
+          : 'cam-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/80 text-slate-300 border border-slate-700/60 backdrop-blur-md hover:bg-slate-800 transition active:scale-95';
+      });
+    }
+
+    function setupUI() {
+      const slider = document.getElementById('crank-slider');
+      slider.addEventListener('input', (e) => {
+        isPlaying = false;
+        updatePlayButton();
+        crankAngleDeg = Number(e.target.value);
+        updateKinematics(crankAngleDeg);
+      });
+
+      // Tombol Play / Pause
+      document.getElementById('btn-play').addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        updatePlayButton();
+      });
+
+      // Tombol Kecepatan
+      const speedBtn = document.getElementById('btn-speed');
+      speedBtn.addEventListener('click', () => {
+        if (speedMultiplier === 0.5) {
+          speedMultiplier = 1.4;
+          speedBtn.textContent = '1.4x Normal';
+        } else {
+          speedMultiplier = 0.5;
+          speedBtn.textContent = '0.5x Lambat';
+        }
+      });
+
+      // Tombol Preset Sudut Penting
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          isPlaying = false;
+          updatePlayButton();
+          crankAngleDeg = Number(btn.dataset.angle);
+          slider.value = crankAngleDeg;
+          updateKinematics(crankAngleDeg);
+        });
+      });
+
+      // Preset Kamera
+      document.getElementById('cam-iso').addEventListener('click', () => {
+        setActiveCamBtn('cam-iso');
+        animateCameraTo({ x: -5.2, y: 4.8, z: 9.2 }, { x: -0.6, y: 2.7, z: 0 });
+      });
+
+      document.getElementById('cam-magnet').addEventListener('click', () => {
+        setActiveCamBtn('cam-magnet');
+        animateCameraTo({ x: -6.2, y: 2.5, z: 3.4 }, { x: MAGNET_X, y: 0.7, z: 0 });
+      });
+
+      document.getElementById('cam-piston').addEventListener('click', () => {
+        setActiveCamBtn('cam-piston');
+        animateCameraTo({ x: 5.8, y: 4.1, z: 4.5 }, { x: 0, y: 3.6, z: 0 });
+      });
+
+      // Visual Toggles
+      document.getElementById('toggle-cylinder').addEventListener('change', (e) => {
+        cylinderGroup.visible = e.target.checked;
+      });
+
+      document.getElementById('toggle-labels').addEventListener('change', (e) => {
+        guideGroup.visible = e.target.checked;
+      });
+
+      // Toggle Panel Samping
+      const panel = document.getElementById('control-panel');
+      const iconClose = document.getElementById('panel-icon-close');
+      const iconOpen = document.getElementById('panel-icon-open');
+      let panelOpen = true;
+
+      document.getElementById('toggle-panel-btn').addEventListener('click', () => {
+        panelOpen = !panelOpen;
+        if (panelOpen) {
+          panel.classList.remove('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+          iconClose.classList.remove('hidden');
+          iconOpen.classList.add('hidden');
+        } else {
+          panel.classList.add('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+          iconClose.classList.add('hidden');
+          iconOpen.classList.remove('hidden');
+        }
+      });
+    }
+
+    function updatePlayButton() {
+      const iconPlay = document.getElementById('icon-play');
+      const iconPause = document.getElementById('icon-pause');
+      const playText = document.getElementById('play-text');
+      if (isPlaying) {
+        iconPlay.classList.add('hidden');
+        iconPause.classList.remove('hidden');
+        playText.textContent = 'Jeda';
+      } else {
+        iconPlay.classList.remove('hidden');
+        iconPause.classList.add('hidden');
+        playText.textContent = 'Putar Mesin';
+      }
+    }
+
+    /**
+     * =========================================================================
+     * LOOP ANIMASI UTAMA
+     * =========================================================================
+     */
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (isPlaying) {
+        crankAngleDeg = (crankAngleDeg + dt * 95 * speedMultiplier) % 720;
+        document.getElementById('crank-slider').value = Math.round(crankAngleDeg);
+        updateKinematics(crankAngleDeg);
+      }
+
+      if (camTween) {
+        camTween.progress = Math.min(1, camTween.progress + 0.045);
+        const ease = 1 - Math.pow(1 - camTween.progress, 3);
+        camera.position.lerpVectors(camTween.startPos, camTween.endPos, ease);
+        controls.target.lerpVectors(camTween.startTarget, camTween.endTarget, ease);
+        if (camTween.progress >= 1) camTween = null;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    /**
+     * =========================================================================
+     * STARTUP APLIKASI
+     * =========================================================================
+     */
+    try {
+      initScene();
+      buildLightingAndEnv();
+      buildCrankAndMagnet();
+      buildConrodAndPiston();
+      buildCylinderAndValvetrain();
+      buildGuidesAndLabels();
+      setupUI();
+      updateKinematics(0);
+
+      if (document.readyState === 'complete') {
+        animate();
+      } else {
+        window.addEventListener('load', () => {
+          animate();
+        });
+      }
+    } catch (err) {
+      console.error('3D Init Error:', err);
+      const errBox = document.getElementById('error-box');
+      const errMsg = document.getElementById('error-msg');
+      if (errBox && errMsg) {
+        errMsg.textContent = err.message || 'Gagal memuat WebGL 3D.';
+        errBox.classList.remove('hidden');
+      }
+    }
+  </script>
+</body>
+</html>

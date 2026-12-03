@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Simulasi 3D Noken As: Klep Bebas vs Overlap</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #080c14;
+      color: #f1f5f9;
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 42% 45%, #172338 0%, #0a101b 58%, #05080f 100%);
+      touch-action: none;
+    }
+
+    /* Custom Scrollbar */
+    .custom-scroll::-webkit-scrollbar { width: 5px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.35); }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.45);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.7); }
+
+    /* Custom Cam Slider */
+    input[type="range"].cam-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #10b981 0%, #f97316 36%, #f59e0b 50%, #38bdf8 64%, #10b981 100%);
+      outline: none;
+    }
+    input[type="range"].cam-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid #0284c7;
+      cursor: pointer;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.7);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].cam-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* Toggle Switch */
+    .toggle-checkbox:checked + .toggle-label { background-color: #0284c7; }
+    .toggle-checkbox:checked + .toggle-label .toggle-dot { transform: translateX(18px); }
+  </style>
+</head>
+<body class="select-none">
+
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- Top-Left Header & Camera Presets -->
+  <header class="fixed top-3 left-3 z-20 pointer-events-none flex flex-col gap-2 max-w-[calc(100vw-4.5rem)] sm:max-w-lg">
+    <div class="pointer-events-auto bg-slate-900/85 backdrop-blur-md border border-slate-700/60 rounded-2xl px-4 py-2.5 shadow-2xl flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center shrink-0">
+        <!-- Cam Lobe Icon -->
+        <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 3c2.5 0 6 5.5 6 10a6 6 0 11-12 0c0-4.5 3.5-10 6-10z" />
+          <circle cx="12" cy="13" r="2.2" />
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-base font-bold text-slate-100 leading-tight truncate">
+          Simulasi 3D Noken As: Bebas vs Overlap
+        </h1>
+        <p class="text-[11px] sm:text-xs text-slate-400 truncate">
+          Posisi Tonjolan Bubungan (Cam Lobe), Pelatuk &amp; Celah Klep
+        </p>
+      </div>
+    </div>
+
+    <!-- Camera Presets -->
+    <div class="pointer-events-auto flex flex-wrap items-center gap-1.5">
+      <button id="cam-iso" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/40 backdrop-blur-md hover:bg-sky-500/30 transition active:scale-95">
+        Isometrik
+      </button>
+      <button id="cam-side" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/80 text-slate-300 border border-slate-700/60 backdrop-blur-md hover:bg-slate-800 transition active:scale-95">
+        Tampak Samping (Profil Tonjolan)
+      </button>
+      <button id="cam-gap" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/80 text-slate-300 border border-slate-700/60 backdrop-blur-md hover:bg-slate-800 transition active:scale-95">
+        Fokus Celah Klep
+      </button>
+    </div>
+  </header>
+
+  <!-- Live Status Banner (Bottom-Left) -->
+  <div class="fixed bottom-3 left-3 z-20 pointer-events-none flex flex-col gap-2 max-w-[calc(100vw-1.5rem)] sm:max-w-md">
+    <div id="status-banner" class="pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-emerald-500/50 bg-emerald-950/90 text-emerald-100 backdrop-blur-md shadow-xl text-xs font-semibold">
+      <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0 animate-pulse"></span>
+      <span id="status-banner-text">KLEP BEBAS (TOP KOMPRESI): Kedua tonjolan menghadap BAWAH ✅</span>
+    </div>
+    <div class="hidden sm:flex items-center gap-2 bg-slate-900/75 backdrop-blur-md border border-slate-800/80 rounded-xl px-3 py-1.5 text-[11px] text-slate-400">
+      <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+      <span>Geser: Putar 360° &bull; Scroll: Zoom &bull; Klik "Tampak Samping" untuk lihat profil bubungan</span>
+    </div>
+  </div>
+
+  <!-- Toggle Side Panel Button (Top-Right) -->
+  <button id="toggle-panel-btn" title="Buka / Tutup Panel Kontrol"
+    class="fixed top-3 right-3 z-30 w-10 h-10 rounded-xl bg-slate-900/90 backdrop-blur-md border border-slate-700/70 text-slate-200 hover:text-sky-400 hover:border-sky-500/50 shadow-xl flex items-center justify-center transition active:scale-95">
+    <svg id="panel-icon-close" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+    </svg>
+    <svg id="panel-icon-open" class="w-5 h-5 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+    </svg>
+  </button>
+
+  <!-- Right Side Control Panel -->
+  <aside id="control-panel"
+    class="fixed z-20 right-3 top-16 bottom-3 w-[calc(100vw-1.5rem)] sm:w-[380px] max-h-[calc(100vh-4.75rem)] bg-slate-900/90 backdrop-blur-xl border border-slate-700/60 rounded-2xl shadow-2xl flex flex-col overflow-hidden transition-all duration-300 ease-out">
+
+    <!-- Panel Header: Camshaft Rotation -->
+    <div class="px-4 pt-4 pb-3 border-b border-slate-800/90 bg-slate-950/40 shrink-0 space-y-3">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] font-mono uppercase tracking-wider text-sky-400 font-semibold">
+          Putaran Noken As (0°–360°)
+        </span>
+        <span id="cam-angle-readout" class="text-xs font-mono font-bold px-2.5 py-0.5 rounded-md bg-slate-800 text-emerald-300 border border-slate-700">
+          Cam 0° (Kruk As 0°)
+        </span>
+      </div>
+
+      <!-- Slider -->
+      <div>
+        <input id="cam-slider" type="range" min="0" max="360" step="1" value="0" class="cam-slider" />
+        <div class="flex justify-between text-[10px] font-mono text-slate-400 mt-1">
+          <span class="text-emerald-400 font-bold">0° BEBAS</span>
+          <span class="text-orange-400">130° EX</span>
+          <span class="text-amber-400 font-bold">180° OVL</span>
+          <span class="text-sky-400">230° IN</span>
+          <span class="text-emerald-400 font-bold">360°</span>
+        </div>
+      </div>
+
+      <!-- Play / Pause -->
+      <div class="flex items-center gap-2">
+        <button id="btn-play"
+          class="flex-1 py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white shadow-lg shadow-sky-900/40 transition flex items-center justify-center gap-1.5 active:scale-95">
+          <svg id="icon-play" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
+          </svg>
+          <svg id="icon-pause" class="w-3.5 h-3.5 hidden" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M5.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75A.75.75 0 007.25 3h-1.5zM12.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75a.75.75 0 00-.75-.75h-1.5z" />
+          </svg>
+          <span id="play-text">Putar Noken As</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Scrollable Body -->
+    <div class="flex-1 overflow-y-auto custom-scroll p-4 space-y-4">
+
+      <!-- Quick Comparison Presets -->
+      <div class="space-y-2">
+        <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold">
+          Bandingkan Posisi Noken As
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button data-cam="0" class="preset-btn p-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/50 text-left transition active:scale-95">
+            <div class="text-xs font-bold text-emerald-300">Klep Bebas (0°) ✅</div>
+            <div class="text-[10px] text-slate-300 mt-0.5">TOP Kompresi • Tonjolan di Bawah</div>
+          </button>
+          <button data-cam="180" class="preset-btn p-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 text-left transition active:scale-95">
+            <div class="text-xs font-bold text-amber-300">Overlap (180°) ⚠️</div>
+            <div class="text-[10px] text-slate-300 mt-0.5">TOP Overlap • Tonjolan Menekan</div>
+          </button>
+          <button data-cam="130" class="preset-btn p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-left transition active:scale-95">
+            <div class="text-[11px] font-bold text-orange-300">Puncak EX Buka (130°)</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Tonjolan EX Menekan Penuh</div>
+          </button>
+          <button data-cam="230" class="preset-btn p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-left transition active:scale-95">
+            <div class="text-[11px] font-bold text-sky-300">Puncak IN Buka (230°)</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Tonjolan IN Menekan Penuh</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Interactive Workshop Tests -->
+      <div class="rounded-xl bg-slate-800/55 border border-slate-700/70 p-3.5 space-y-2.5">
+        <div class="text-[11px] font-mono uppercase tracking-wider text-sky-400 font-semibold">
+          Simulasi Tes Bengkel (Cek Manual)
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-test-wiggle" class="py-2 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-600 text-[11px] font-semibold text-slate-100 transition active:scale-95">
+            ✋ Tes Goyang Pelatuk
+          </button>
+          <button id="btn-test-seesaw" class="py-2 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-600 text-[11px] font-semibold text-slate-100 transition active:scale-95">
+            ⚖️ Tes Jungkat-Jungkit
+          </button>
+        </div>
+        <div id="test-feedback" class="rounded-lg bg-slate-950/70 border border-slate-700/60 p-2.5 text-[11px] text-slate-300 leading-relaxed">
+          Klik salah satu tombol tes di atas untuk melihat reaksi pelatuk &amp; klep pada posisi noken as saat ini.
+        </div>
+      </div>
+
+      <!-- Live Telemetry -->
+      <div class="rounded-xl bg-slate-800/50 border border-slate-700/60 p-3.5 space-y-2.5">
+        <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold">
+          Kondisi Komponen Saat Ini
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-[11px]">
+          <div class="bg-slate-900/80 rounded-lg p-2 border border-slate-700/50">
+            <div class="text-slate-400 text-[10px]">Pelatuk &amp; Klep IN (Biru)</div>
+            <div id="tel-in" class="font-mono font-bold text-emerald-400 mt-0.5">BEBAS (Ada Celah)</div>
+          </div>
+          <div class="bg-slate-900/80 rounded-lg p-2 border border-slate-700/50">
+            <div class="text-slate-400 text-[10px]">Pelatuk &amp; Klep EX (Oranye)</div>
+            <div id="tel-ex" class="font-mono font-bold text-emerald-400 mt-0.5">BEBAS (Ada Celah)</div>
+          </div>
+          <div class="bg-slate-900/80 rounded-lg p-2 border border-slate-700/50">
+            <div class="text-slate-400 text-[10px]">Arah Tonjolan Noken As</div>
+            <div id="tel-lobes" class="font-semibold text-slate-100 mt-0.5">Menghadap Bawah</div>
+          </div>
+          <div class="bg-slate-900/80 rounded-lg p-2 border border-slate-700/50">
+            <div class="text-slate-400 text-[10px]">Tanda Gigi Sentrik</div>
+            <div id="tel-sprocket" class="font-mono font-bold text-emerald-400 mt-0.5">SEJAJAR TOP ✅</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Detailed Explanation Card -->
+      <div class="rounded-xl bg-slate-800/45 border border-slate-700/60 p-3.5 space-y-2">
+        <h2 id="exp-title" class="text-xs font-bold text-white">
+          Ciri Noken As Saat Klep Bebas (TOP Kompresi)
+        </h2>
+        <p id="exp-body" class="text-xs text-slate-300 leading-relaxed">
+          Kedua tonjolan bubungan (<strong>IN warna biru</strong> &amp; <strong>EX warna oranye</strong>) menghadap ke <strong>bawah menjauhi pelatuk</strong>. Roller pelatuk duduk di lingkaran dasar (bagian bulat) noken as sehingga muncul <strong>celah klep (hijau)</strong> dan pelatuk bisa digoyang jari.
+        </p>
+      </div>
+
+      <!-- Visual Toggles -->
+      <div class="rounded-xl bg-slate-800/40 border border-slate-700/50 p-3.5 space-y-3">
+        <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold">
+          Alat Bantu Visual
+        </div>
+
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-200">Tampilkan Label 3D</span>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="toggle-labels" class="sr-only toggle-checkbox" checked />
+            <div class="toggle-label w-10 h-5 bg-slate-700 rounded-full transition-colors duration-200 flex items-center px-0.5">
+              <div class="toggle-dot w-4 h-4 bg-white rounded-full shadow transition-transform duration-200"></div>
+            </div>
+          </label>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-200">Tampilkan Gigi Sentrik</span>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="toggle-sprocket" class="sr-only toggle-checkbox" checked />
+            <div class="toggle-label w-10 h-5 bg-slate-700 rounded-full transition-colors duration-200 flex items-center px-0.5">
+              <div class="toggle-dot w-4 h-4 bg-white rounded-full shadow transition-transform duration-200"></div>
+            </div>
+          </label>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- Error Fallback -->
+  <div id="error-box" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-6">
+    <div class="max-w-md bg-slate-900 border border-rose-500/40 rounded-2xl p-6 text-center space-y-3">
+      <h3 class="text-lg font-bold text-rose-400">Gagal Memuat Simulasi 3D</h3>
+      <p id="error-msg" class="text-sm text-slate-300">Browser Anda mungkin tidak mendukung WebGL.</p>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    /**
+     * =========================================================================
+     * KONSTANTA GEOMETRI NOKEN AS (SOHC 2-KLEP)
+     * Sumbu Noken As = Sumbu X pada (y = 0, z = 0)
+     * Sisi -Z = Intake (IN / Biru), Sisi +Z = Exhaust (EX / Oranye)
+     * =========================================================================
+     */
+    const CAM_BASE_R = 0.72;       // Radius lingkaran dasar (base circle) noken as
+    const CAM_LIFT_MAX = 0.46;     // Tinggi maksimal tonjolan bubungan
+    const HALF_DUR_DEG = 68;       // Setengah durasi cam (68° x 2 = 136° cam = 272° crank)
+
+    // Sudut kontak roller pelatuk terhadap pusat noken as (diukur dari +Y ke +Z)
+    const CONTACT_IN_DEG = -22;    // Roller IN berada di atas-belakang (-Z)
+    const CONTACT_EX_DEG = 22;     // Roller EX berada di atas-depan (+Z)
+
+    // Posisi sudut hidung tonjolan saat camDeg = 0° (TOP Kompresi / Klep Bebas):
+    // Keduanya simetris menghadap ke BAWAH (±108° dari +Y), menjauhi pelatuk!
+    const NOSE_IN_0 = 108;         // Puncak buka di camDeg = 230° (460° crank)
+    const NOSE_EX_0 = -108;        // Puncak buka di camDeg = 130° (260° crank)
+
+    const LOBE_IN_X = -0.68;       // Posisi X tonjolan IN
+    const LOBE_EX_X = 0.68;        // Posisi X tonjolan EX
+    const SPROCKET_X = -2.35;      // Posisi X gigi sentrik
+
+    // Variabel Global Scene
+    let scene, camera, renderer, controls;
+    let camshaftGroup, sprocketGroup, sprocketPointerMat;
+    let rockerInGroup, rockerExGroup;
+    let valveInGroup, valveExGroup;
+    let springInMesh, springExMesh;
+    let gapIndicatorIn, gapIndicatorEx;
+    let labelGroup;
+
+    // State Simulasi
+    let camDeg = 0;                // 0°–360° (0° = Klep Bebas, 180° = Overlap)
+    let isPlaying = false;
+    let wiggleAnim = null;         // Animasi tes goyang pelatuk
+    let seesawAnim = null;         // Animasi tes jungkat-jungkit (±15°)
+    let camTween = null;
+    const clock = new THREE.Clock();
+
+    const container = document.getElementById('canvas-container');
+
+    /**
+     * =========================================================================
+     * FUNGSI PROFIL ANGKAT (LIFT) TONJOLAN NOKEN AS
+     * =========================================================================
+     */
+    function normalizeSignedDeg(d) {
+      let a = ((d + 180) % 360 + 360) % 360 - 180;
+      return a;
+    }
+
+    function getCamLift(angleDiffDeg) {
+      const diff = Math.abs(normalizeSignedDeg(angleDiffDeg));
+      if (diff >= HALF_DUR_DEG) return 0;
+      const ratio = diff / HALF_DUR_DEG;
+      return CAM_LIFT_MAX * Math.pow(Math.cos(ratio * Math.PI * 0.5), 2);
+    }
+
+    /**
+     * =========================================================================
+     * INISIALISASI SCENE, KAMERA, RENDERER & ORBIT CONTROLS
+     * =========================================================================
+     */
+    function initScene() {
+      scene = new THREE.Scene();
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+
+      camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 100);
+      camera.position.set(5.4, 3.2, 6.4);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.minDistance = 3.5;
+      controls.maxDistance = 18;
+      controls.target.set(-0.2, 0.35, 0);
+      controls.update();
+
+      controls.addEventListener('start', () => {
+        camTween = null;
+      });
+
+      window.addEventListener('resize', () => {
+        const nw = container.clientWidth || window.innerWidth;
+        const nh = container.clientHeight || window.innerHeight;
+        camera.aspect = nw / nh;
+        camera.updateProjectionMatrix();
+        renderer.setSize(nw, nh);
+      });
+    }
+
+    /**
+     * =========================================================================
+     * PENCAHAYAAN STUDIO & GRID TEKNIS
+     * =========================================================================
+     */
+    function buildLightingAndEnv() {
+      const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 0.95);
+      hemi.position.set(0, 12, 0);
+      scene.add(hemi);
+
+      const key = new THREE.DirectionalLight(0xffffff, 1.9);
+      key.position.set(6, 10, 8);
+      key.castShadow = true;
+      scene.add(key);
+
+      const fill = new THREE.DirectionalLight(0x38bdf8, 0.9);
+      fill.position.set(-8, 4, 5);
+      scene.add(fill);
+
+      const rim = new THREE.DirectionalLight(0xf97316, 0.65);
+      rim.position.set(3, -5, -7);
+      scene.add(rim);
+
+      const grid = new THREE.GridHelper(18, 22, 0x334155, 0x1e293b);
+      grid.position.y = -2.45;
+      grid.material.opacity = 0.4;
+      grid.material.transparent = true;
+      scene.add(grid);
+    }
+
+    /**
+     * =========================================================================
+     * HELPER LABEL SPRITE 3D
+     * =========================================================================
+     */
+    function createLabelSprite(text, {
+      bg = 'rgba(15, 23, 42, 0.9)',
+      border = '#38bdf8',
+      color = '#f8fafc',
+      fontSize = 26,
+      scale = 0.85
+    } = {}) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 340;
+      canvas.height = 88;
+      const ctx = canvas.getContext('2d');
+
+      const pad = 8;
+      const r = 18;
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(pad + r, pad);
+      ctx.lineTo(canvas.width - pad - r, pad);
+      ctx.quadraticCurveTo(canvas.width - pad, pad, canvas.width - pad, pad + r);
+      ctx.lineTo(canvas.width - pad, canvas.height - pad - r);
+      ctx.quadraticCurveTo(canvas.width - pad, canvas.height - pad, canvas.width - pad - r, canvas.height - pad);
+      ctx.lineTo(pad + r, canvas.height - pad);
+      ctx.quadraticCurveTo(pad, canvas.height - pad, pad, canvas.height - pad - r);
+      ctx.lineTo(pad, pad + r);
+      ctx.quadraticCurveTo(pad, pad, pad + r, pad);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = `700 ${fontSize}px "JetBrains Mono", monospace`;
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sp = new THREE.Sprite(mat);
+      sp.scale.set(1.7 * scale, 0.45 * scale, 1);
+      sp.renderOrder = 25;
+      return sp;
+    }
+
+    /**
+     * =========================================================================
+     * PEMBUATAN GEOMETRI TONJOLAN NOKEN AS (EXTRUDED CAM LOBE)
+     * Dibangun di bidang 2D lalu diputar agar sejajar bidang Y-Z (ekstrusi sepanjang X)
+     * =========================================================================
+     */
+    function createCamLobeMesh(noseAngleDeg, accentHex, width = 0.56) {
+      const shape = new THREE.Shape();
+      const steps = 120;
+
+      for (let i = 0; i <= steps; i++) {
+        const phiDeg = (i / steps) * 360;
+        const r = CAM_BASE_R + getCamLift(phiDeg - noseAngleDeg);
+        const rad = (phiDeg * Math.PI) / 180;
+        // Pada shape 2D: x2d = z_3d = r*sin(rad), y2d = y_3d = r*cos(rad)
+        const sx = Math.sin(rad) * r;
+        const sy = Math.cos(rad) * r;
+        if (i === 0) shape.moveTo(sx, sy);
+        else shape.lineTo(sx, sy);
+      }
+
+      const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
+        depth: width,
+        bevelEnabled: true,
+        bevelThickness: 0.035,
+        bevelSize: 0.03,
+        bevelSegments: 3
+      });
+
+      // Pusatkan ekstrusi di sumbu Z lokal, lalu rotasi Y = -PI/2 agar Z_lokal -> -X dan X_lokal -> +Z!
+      extrudeGeo.translate(0, 0, -width / 2);
+      extrudeGeo.rotateY(-Math.PI / 2);
+
+      // Verifikasi orientasi: setelah rotateY(-PI/2):
+      // x_new = -z_old, y_new = y_old, z_new = +x_old = r*sin(phi). Cocok 100% dengan konvensi!
+      const lobeGroup = new THREE.Group();
+
+      const lobeMat = new THREE.MeshStandardMaterial({
+        color: 0xcbd5e1,
+        metalness: 0.85,
+        roughness: 0.22
+      });
+      const lobeMesh = new THREE.Mesh(extrudeGeo, lobeMat);
+      lobeMesh.castShadow = true;
+      lobeGroup.add(lobeMesh);
+
+      // Strip warna terang di ujung puncak tonjolan (Cam Nose) agar arahnya langsung terlihat jelas
+      const noseRad = (noseAngleDeg * Math.PI) / 180;
+      const tipR = CAM_BASE_R + CAM_LIFT_MAX + 0.015;
+      const noseMarker = new THREE.Mesh(
+        new THREE.BoxGeometry(width + 0.05, 0.14, 0.14),
+        new THREE.MeshBasicMaterial({ color: accentHex })
+      );
+      noseMarker.position.set(0, Math.cos(noseRad) * tipR, Math.sin(noseRad) * tipR);
+      noseMarker.rotation.x = noseRad;
+      lobeGroup.add(noseMarker);
+
+      return lobeGroup;
+    }
+
+    /**
+     * =========================================================================
+     * PEMBUATAN BATANG NOKEN AS, 2 TONJOLAN, BEARING & GIGI SENTRIK
+     * =========================================================================
+     */
+    function buildCamshaftAndSprocket() {
+      camshaftGroup = new THREE.Group();
+      scene.add(camshaftGroup);
+
+      const shaftMat = new THREE.MeshStandardMaterial({
+        color: 0x64748b,
+        metalness: 0.88,
+        roughness: 0.28
+      });
+
+      // Poros Noken As
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.42, 4.2, 32),
+        shaftMat
+      );
+      shaft.rotation.z = Math.PI / 2;
+      shaft.position.x = -0.45;
+      camshaftGroup.add(shaft);
+
+      // Bearing Kiri & Kanan (visual dudukan noken as)
+      const bearingMat = new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        metalness: 0.75,
+        roughness: 0.35
+      });
+      [-1.55, 1.48].forEach((bx) => {
+        const br = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.28, 32), bearingMat);
+        br.rotation.z = Math.PI / 2;
+        br.position.x = bx;
+        camshaftGroup.add(br);
+      });
+
+      // Tonjolan IN (Biru) & Tonjolan EX (Oranye)
+      const lobeIn = createCamLobeMesh(NOSE_IN_0, 0x38bdf8, 0.56);
+      lobeIn.position.x = LOBE_IN_X;
+      camshaftGroup.add(lobeIn);
+
+      const lobeEx = createCamLobeMesh(NOSE_EX_0, 0xf97316, 0.56);
+      lobeEx.position.x = LOBE_EX_X;
+      camshaftGroup.add(lobeEx);
+
+      // ===================== GIGI SENTRIK (CAM SPROCKET) =====================
+      sprocketGroup = new THREE.Group();
+      sprocketGroup.position.x = SPROCKET_X;
+      camshaftGroup.add(sprocketGroup);
+
+      const spRadius = 1.18;
+      const spDisc = new THREE.Mesh(
+        new THREE.CylinderGeometry(spRadius, spRadius, 0.16, 40),
+        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.84, roughness: 0.28 })
+      );
+      spDisc.rotation.z = Math.PI / 2;
+      sprocketGroup.add(spDisc);
+
+      // Gigi-gigi luar sprocket
+      const toothGeo = new THREE.BoxGeometry(0.15, 0.14, 0.11);
+      const toothMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25 });
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        const tooth = new THREE.Mesh(toothGeo, toothMat);
+        tooth.position.set(0, Math.cos(a) * (spRadius + 0.05), Math.sin(a) * (spRadius + 0.05));
+        tooth.rotation.x = a;
+        sprocketGroup.add(tooth);
+      }
+
+      // Tanda Titik TOP ("O") & Garis Hijau di Gigi Sentrik (menghadap +Y saat 0° Klep Bebas)
+      const topDot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.12, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0x10b981 })
+      );
+      topDot.position.set(-0.11, spRadius - 0.24, 0);
+      sprocketGroup.add(topDot);
+
+      const topBar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.20, 0.42, 0.09),
+        new THREE.MeshBasicMaterial({ color: 0x10b981 })
+      );
+      topBar.position.set(0, spRadius - 0.22, 0);
+      sprocketGroup.add(topBar);
+
+      // Pointer Coakan Statis di Blok Kop (di atas Gigi Sentrik)
+      sprocketPointerMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+      const spPointer = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.30, 4), sprocketPointerMat);
+      spPointer.rotation.x = Math.PI;
+      spPointer.position.set(SPROCKET_X, spRadius + 0.28, 0);
+      spPointer.name = 'sprocket-pointer';
+      scene.add(spPointer);
+    }
+
+    /**
+     * =========================================================================
+     * PEMBUATAN PELATUK KLEP (ROCKER ARM), BAUT SETELAN, KLEP & PER KLEP
+     * =========================================================================
+     */
+    function createHelicalSpring(radius, height, turns = 6) {
+      const pts = [];
+      const steps = 90;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const a = t * turns * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a) * radius, t * height, Math.sin(a) * radius));
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      return new THREE.TubeGeometry(curve, 90, 0.045, 8, false);
+    }
+
+    function buildRockerAndValve(isIntake) {
+      const sign = isIntake ? -1 : 1; // -1 = -Z (IN), +1 = +Z (EX)
+      const xPos = isIntake ? LOBE_IN_X : LOBE_EX_X;
+      const accentHex = isIntake ? 0x38bdf8 : 0xf97316;
+
+      // Poros Pen Pelatuk (Rocker Arm Pivot Shaft) berada di atas dan agak ke luar
+      const pivotY = 1.48;
+      const pivotZ = sign * 1.15;
+
+      const pivotPin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.18, 0.9, 20),
+        new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.9, roughness: 0.2 })
+      );
+      pivotPin.rotation.z = Math.PI / 2;
+      pivotPin.position.set(xPos, pivotY, pivotZ);
+      scene.add(pivotPin);
+
+      // Grup Pelatuk Klep (berputar di sekitar pivot)
+      const rockerGroup = new THREE.Group();
+      rockerGroup.position.set(xPos, pivotY, pivotZ);
+      scene.add(rockerGroup);
+
+      const armMat = new THREE.MeshStandardMaterial({
+        color: 0x94a3b8,
+        metalness: 0.82,
+        roughness: 0.28
+      });
+
+      // Bos tengah pelatuk
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.44, 24), armMat);
+      hub.rotation.z = Math.PI / 2;
+      rockerGroup.add(hub);
+
+      // Lengan dalam menuju roller (menyentuh noken as di z lokal = -sign * 0.82, y lokal = -0.46)
+      const innerLen = 0.95;
+      const innerArm = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.22, innerLen), armMat);
+      innerArm.position.set(0, -0.22, -sign * 0.42);
+      innerArm.rotation.x = sign * 0.45;
+      rockerGroup.add(innerArm);
+
+      // Roller Bearing Pelatuk (menyentuh lingkaran dasar noken as saat lift = 0)
+      const roller = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.24, 0.38, 24),
+        new THREE.MeshStandardMaterial({ color: accentHex, metalness: 0.75, roughness: 0.22 })
+      );
+      roller.rotation.z = Math.PI / 2;
+      roller.position.set(0, -0.54, -sign * 0.80);
+      rockerGroup.add(roller);
+
+      // Lengan luar menuju batang klep (z lokal = +sign * 0.88)
+      const outerArm = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.22, 0.98), armMat);
+      outerArm.position.set(0, -0.04, sign * 0.48);
+      rockerGroup.add(outerArm);
+
+      // Baut Setelan Klep (Valve Adjusting Screw) + Mur Pengunci
+      const screw = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, 0.62, 16),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.9, roughness: 0.15 })
+      );
+      screw.position.set(0, -0.02, sign * 0.90);
+      rockerGroup.add(screw);
+
+      const lockNut = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.16, 0.12, 6),
+        new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.85, roughness: 0.25 })
+      );
+      lockNut.position.set(0, 0.14, sign * 0.90);
+      rockerGroup.add(lockNut);
+
+      // ===================== INDIKATOR CELAH KLEP (GAP GLOW) =====================
+      const gapIndicator = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.15, 0.11, 20),
+        new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.85 })
+      );
+      gapIndicator.position.set(xPos, pivotY - 0.39, pivotZ + sign * 0.90);
+      scene.add(gapIndicator);
+
+      // ===================== KLEP (VALVE) & PER KLEP (SPRING) =====================
+      const valveX = xPos;
+      const valveZ = pivotZ + sign * 0.90;
+      const valveClosedTopY = pivotY - 0.45; // Ujung atas batang klep (ada celah ~0.12 dari baut saat bebas)
+
+      const valveGroup = new THREE.Group();
+      valveGroup.position.set(valveX, valveClosedTopY, valveZ);
+      scene.add(valveGroup);
+
+      const valveMat = new THREE.MeshStandardMaterial({
+        color: accentHex,
+        metalness: 0.78,
+        roughness: 0.24
+      });
+
+      // Batang Klep (Stem) memanjang ke bawah
+      const stemLen = 1.95;
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, stemLen, 16), valveMat);
+      stem.position.y = -stemLen / 2;
+      valveGroup.add(stem);
+
+      // Payung Klep (Valve Head) di ujung bawah
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.56, 0.18, 28), valveMat);
+      head.position.y = -stemLen;
+      valveGroup.add(head);
+
+      // Retainer atas per klep
+      const retainer = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.28, 0.10, 24),
+        new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.2 })
+      );
+      retainer.position.y = -0.18;
+      valveGroup.add(retainer);
+
+      // Per Klep (Helical Spring) yang berdiri di dudukan statis dan ikut terkompresi saat klep turun
+      const springHeight = 1.15;
+      const springBaseY = valveClosedTopY - 0.18 - springHeight;
+      const springGeo = createHelicalSpring(0.28, springHeight, 6);
+      const springMat = new THREE.MeshStandardMaterial({
+        color: 0x94a3b8,
+        metalness: 0.85,
+        roughness: 0.3
+      });
+      const springMesh = new THREE.Mesh(springGeo, springMat);
+      springMesh.position.set(valveX, springBaseY, valveZ);
+      scene.add(springMesh);
+
+      // Dudukan bawah per klep (statis)
+      const springSeat = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.36, 0.36, 0.08, 24),
+        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.4 })
+      );
+      springSeat.position.set(valveX, springBaseY - 0.04, valveZ);
+      scene.add(springSeat);
+
+      return { rockerGroup, valveGroup, springMesh, gapIndicator, valveClosedTopY, springHeight };
+    }
+
+    let inParts, exParts;
+
+    /**
+     * =========================================================================
+     * LABEL 3D PENJELAS KOMPONEN
+     * =========================================================================
+     */
+    function buildLabels() {
+      labelGroup = new THREE.Group();
+      scene.add(labelGroup);
+
+      const lblIn = createLabelSprite('Klep IN (Masuk)', { border: '#38bdf8', color: '#bae6fd', scale: 0.82 });
+      lblIn.position.set(LOBE_IN_X, 2.25, -2.05);
+      labelGroup.add(lblIn);
+
+      const lblEx = createLabelSprite('Klep EX (Buang)', { border: '#f97316', color: '#fed7aa', scale: 0.82 });
+      lblEx.position.set(LOBE_EX_X, 2.25, 2.05);
+      labelGroup.add(lblEx);
+
+      const lblCam = createLabelSprite('Noken As (Camshaft)', { border: '#94a3b8', color: '#f1f5f9', scale: 0.8 });
+      lblCam.position.set(0.0, -1.55, 0);
+      labelGroup.add(lblCam);
+
+      const lblSp = createLabelSprite('Tanda TOP Gigi Sentrik', { border: '#10b981', color: '#a7f3d0', scale: 0.82 });
+      lblSp.position.set(SPROCKET_X, 1.95, 0);
+      labelGroup.add(lblSp);
+    }
+
+    /**
+     * =========================================================================
+     * UPDATE KINEMATIKA 3D & TELEMETRI UI
+     * =========================================================================
+     */
+    function updateKinematics(angleDeg, wiggleIn = 0, wiggleEx = 0) {
+      const deg = ((angleDeg % 360) + 360) % 360;
+      const rad = (deg * Math.PI) / 180;
+
+      // 1. Putar Noken As & Gigi Sentrik
+      camshaftGroup.rotation.x = rad;
+
+      // 2. Hitung angkatan (lift) masing-masing tonjolan terhadap posisi roller pelatuk
+      const currentInNose = NOSE_IN_0 + deg;
+      const currentExNose = NOSE_EX_0 + deg;
+
+      const liftIn = getCamLift(currentInNose - CONTACT_IN_DEG);
+      const liftEx = getCamLift(currentExNose - CONTACT_EX_DEG);
+
+      // 3. Gerakkan Pelatuk Klep (Rocker Arm) & Klep
+      // Saat tonjolan mengangkat roller (+Y), sisi baut setelan menekan batang klep ke bawah (-Y)
+      const rockerAngleIn = liftIn * 0.78;
+      const rockerAngleEx = liftEx * 0.78;
+
+      // Untuk IN (-Z): mengangkat roller (+Y di -Z) berarti rotasi X negatif
+      inParts.rockerGroup.rotation.x = -rockerAngleIn + wiggleIn;
+      // Untuk EX (+Z): mengangkat roller (+Y di +Z) berarti rotasi X positif
+      exParts.rockerGroup.rotation.x = rockerAngleEx + wiggleEx;
+
+      // Klep turun sesuai lift tonjolan
+      const valveDropIn = liftIn * 1.15;
+      const valveDropEx = liftEx * 1.15;
+
+      inParts.valveGroup.position.y = inParts.valveClosedTopY - valveDropIn;
+      exParts.valveGroup.position.y = exParts.valveClosedTopY - valveDropEx;
+
+      // Kompresi Per Klep secara dinamis
+      inParts.springMesh.scale.y = Math.max(0.45, (inParts.springHeight - valveDropIn) / inParts.springHeight);
+      exParts.springMesh.scale.y = Math.max(0.45, (exParts.springHeight - valveDropEx) / exParts.springHeight);
+
+      // Indikator Celah Klep: hijau menyala jika bebas (lift ~ 0), hilang/merah jika tertekan
+      const inFree = liftIn < 0.015;
+      const exFree = liftEx < 0.015;
+
+      inParts.gapIndicator.visible = inFree;
+      exParts.gapIndicator.visible = exFree;
+
+      // Warna Pointer Gigi Sentrik
+      const isTopKompresi = deg <= 8 || deg >= 352;
+      const isTopOverlap = deg >= 172 && deg <= 188;
+      sprocketPointerMat.color.setHex(isTopKompresi ? 0x10b981 : isTopOverlap ? 0xf59e0b : 0x64748b);
+
+      // 4. Update Telemetri & Penjelasan UI
+      const crankDeg = Math.round((deg * 2) % 720);
+      document.getElementById('cam-angle-readout').textContent = `Cam ${Math.round(deg)}° (Kruk As ${crankDeg}°)`;
+
+      const telIn = document.getElementById('tel-in');
+      telIn.textContent = inFree ? 'BEBAS (Ada Celah) ✅' : `TERTEKAN (${Math.round((liftIn / CAM_LIFT_MAX) * 100)}%)`;
+      telIn.className = inFree ? 'font-mono font-bold text-emerald-400 mt-0.5' : 'font-mono font-bold text-sky-400 mt-0.5';
+
+      const telEx = document.getElementById('tel-ex');
+      telEx.textContent = exFree ? 'BEBAS (Ada Celah) ✅' : `TERTEKAN (${Math.round((liftEx / CAM_LIFT_MAX) * 100)}%)`;
+      telEx.className = exFree ? 'font-mono font-bold text-emerald-400 mt-0.5' : 'font-mono font-bold text-orange-400 mt-0.5';
+
+      const telSp = document.getElementById('tel-sprocket');
+      if (isTopKompresi) {
+        telSp.textContent = 'SEJAJAR TOP ✅';
+        telSp.className = 'font-mono font-bold text-emerald-400 mt-0.5';
+      } else if (isTopOverlap) {
+        telSp.textContent = 'TERBALIK 180° ⚠️';
+        telSp.className = 'font-mono font-bold text-amber-400 mt-0.5';
+      } else {
+        telSp.textContent = `Miring ${Math.round(deg)}°`;
+        telSp.className = 'font-mono font-bold text-slate-300 mt-0.5';
+      }
+
+      const telLobes = document.getElementById('tel-lobes');
+      const banner = document.getElementById('status-banner');
+      const dot = document.getElementById('status-dot');
+      const bannerText = document.getElementById('status-banner-text');
+      const expTitle = document.getElementById('exp-title');
+      const expBody = document.getElementById('exp-body');
+
+      if (inFree && exFree) {
+        telLobes.textContent = 'Menghadap Bawah (Bebas)';
+        banner.className = 'pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-emerald-500/50 bg-emerald-950/90 text-emerald-100 backdrop-blur-md shadow-xl text-xs font-semibold';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0 animate-pulse';
+        bannerText.textContent = isTopKompresi
+          ? 'KLEP BEBAS (TOP KOMPRESI 0°): Kedua tonjolan menghadap BAWAH ✅'
+          : 'KEDUA KLEP BEBAS: Pelatuk duduk di lingkaran dasar noken as ✅';
+        expTitle.textContent = 'Posisi Klep Bebas (TOP Kompresi)';
+        expBody.innerHTML = 'Kedua tonjolan bubungan (<strong>IN Biru &amp; EX Oranye</strong>) menghadap <strong>ke bawah menjauhi pelatuk</strong>. Muncul <strong>celah hijau</strong> di antara baut setelan dan batang klep, sehingga pelatuk bisa digoyang bebas. Posisi ini <strong>WAJIB</strong> untuk setel klep dan pasang rantai keteng.';
+      } else if (!inFree && !exFree) {
+        telLobes.textContent = 'Menghadap Atas (Menekan)';
+        banner.className = 'pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-amber-500/60 bg-amber-950/90 text-amber-100 backdrop-blur-md shadow-xl text-xs font-semibold';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0 animate-ping';
+        bannerText.textContent = 'POSISI OVERLAP (180°): Kedua tonjolan menekan pelatuk bersamaan ⚠️';
+        expTitle.textContent = 'Posisi Overlap (Klep Bertukar) — Jangan Setel Klep!';
+        expBody.innerHTML = 'Perhatikan kedua tonjolan bubungan menghadap <strong>ke atas membentuk huruf V</strong>! Klep <strong>EX (Oranye)</strong> baru hampir menutup, sementara Klep <strong>IN (Biru)</strong> sudah mulai ditekan membuka. Celah klep hilang dan gigi sentrik terbalik 180°.';
+      } else if (!exFree) {
+        telLobes.textContent = 'Tonjolan EX Menekan';
+        banner.className = 'pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-orange-500/50 bg-orange-950/90 text-orange-100 backdrop-blur-md shadow-xl text-xs font-semibold';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-orange-400 shrink-0';
+        bannerText.textContent = 'LANGKAH BUANG: Tonjolan EX menekan pelatuk & membuka klep buang';
+        expTitle.textContent = 'Tonjolan EX Sedang Menekan Pelatuk';
+        expBody.innerHTML = 'Tonjolan bubungan <strong>EX (Oranye)</strong> sedang mendorong roller pelatuk ke atas sehingga klep buang tertekan turun dan per klep memendek. Sementara klep IN (Biru) masih dalam posisi bebas.';
+      } else {
+        telLobes.textContent = 'Tonjolan IN Menekan';
+        banner.className = 'pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-sky-500/50 bg-sky-950/90 text-sky-100 backdrop-blur-md shadow-xl text-xs font-semibold';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-sky-400 shrink-0';
+        bannerText.textContent = 'LANGKAH HISAP: Tonjolan IN menekan pelatuk & membuka klep masuk';
+        expTitle.textContent = 'Tonjolan IN Sedang Menekan Pelatuk';
+        expBody.innerHTML = 'Tonjolan bubungan <strong>IN (Biru)</strong> sedang mendorong roller pelatuk ke atas sehingga klep masuk terbuka penuh untuk menghisap campuran udara &amp; bahan bakar.';
+      }
+    }
+
+    /**
+     * =========================================================================
+     * TRANSISI KAMERA & KONTROL UI
+     * =========================================================================
+     */
+    function animateCameraTo(pos, target) {
+      camTween = {
+        startPos: camera.position.clone(),
+        endPos: new THREE.Vector3(pos.x, pos.y, pos.z),
+        startTarget: controls.target.clone(),
+        endTarget: new THREE.Vector3(target.x, target.y, target.z),
+        progress: 0
+      };
+    }
+
+    function setActiveCamBtn(id) {
+      document.querySelectorAll('.cam-btn').forEach((btn) => {
+        btn.className = btn.id === id
+          ? 'cam-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/40 backdrop-blur-md hover:bg-sky-500/30 transition active:scale-95'
+          : 'cam-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/80 text-slate-300 border border-slate-700/60 backdrop-blur-md hover:bg-slate-800 transition active:scale-95';
+      });
+    }
+
+    function stopAllTests() {
+      wiggleAnim = null;
+      seesawAnim = null;
+    }
+
+    function setupUI() {
+      const slider = document.getElementById('cam-slider');
+      slider.addEventListener('input', (e) => {
+        isPlaying = false;
+        stopAllTests();
+        updatePlayButton();
+        camDeg = Number(e.target.value);
+        updateKinematics(camDeg);
+      });
+
+      document.getElementById('btn-play').addEventListener('click', () => {
+        stopAllTests();
+        isPlaying = !isPlaying;
+        updatePlayButton();
+      });
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          isPlaying = false;
+          stopAllTests();
+          updatePlayButton();
+          camDeg = Number(btn.dataset.cam);
+          slider.value = camDeg;
+          updateKinematics(camDeg);
+        });
+      });
+
+      // Tes Goyang Pelatuk (Cek Bebas vs Keras)
+      document.getElementById('btn-test-wiggle').addEventListener('click', () => {
+        isPlaying = false;
+        seesawAnim = null;
+        updatePlayButton();
+
+        const deg = ((camDeg % 360) + 360) % 360;
+        const inFree = getCamLift(NOSE_IN_0 + deg - CONTACT_IN_DEG) < 0.015;
+        const exFree = getCamLift(NOSE_EX_0 + deg - CONTACT_EX_DEG) < 0.015;
+
+        wiggleAnim = { t: 0, duration: 1.5, inFree, exFree };
+
+        const fb = document.getElementById('test-feedback');
+        if (inFree && exFree) {
+          fb.innerHTML = '<strong class="text-emerald-400">✅ HASIL TES: BEBAS / LONGGAR!</strong> Kedua pelatuk bisa digoyang-goyang karena ada celah klep. Aman untuk setel klep!';
+        } else if (!inFree && !exFree) {
+          fb.innerHTML = '<strong class="text-amber-400">⚠️ HASIL TES: KERAS / TERTEKAN (OVERLAP)!</strong> Kedua pelatuk tidak bisa digoyang karena sedang didorong tonjolan noken as.';
+        } else {
+          fb.innerHTML = `<strong class="text-sky-300">ℹ️ HASIL TES:</strong> Pelatuk ${inFree ? 'IN bebas, tapi EX tertekan keras' : 'EX bebas, tapi IN tertekan keras'}. Putar ke 0° agar keduanya bebas.`;
+        }
+      });
+
+      // Tes Jungkat-Jungkit (±15° di sekitar posisi saat ini)
+      document.getElementById('btn-test-seesaw').addEventListener('click', () => {
+        isPlaying = false;
+        wiggleAnim = null;
+        updatePlayButton();
+
+        const deg = ((camDeg % 360) + 360) % 360;
+        seesawAnim = { t: 0, duration: 2.2, baseDeg: deg };
+
+        const isNearOverlap = deg >= 155 && deg <= 205;
+        const isNearFree = deg <= 35 || deg >= 325;
+        const fb = document.getElementById('test-feedback');
+
+        if (isNearFree) {
+          fb.innerHTML = '<strong class="text-emerald-400">✅ TES JUNGKAT-JUNGKIT: DIAM!</strong> Noken as digoyang ±15°, tapi kedua pelatuk &amp; klep <strong>tetap diam</strong>. Tanda pasti <strong>TOP Kompresi (Bebas)</strong>!';
+        } else if (isNearOverlap) {
+          fb.innerHTML = '<strong class="text-amber-400">⚠️ TES JUNGKAT-JUNGKIT: BERGERAK BERGANTIAN!</strong> Lihat kedua klep naik-turun seperti jungkat-jungkit saat noken as digoyang ±15°. Tanda pasti <strong>TOP Overlap</strong>!';
+        } else {
+          fb.innerHTML = '<strong class="text-sky-300">ℹ️ TES JUNGKAT-JUNGKIT:</strong> Noken as digoyang ±15° di sekitar posisi saat ini untuk melihat reaksi pelatuk.';
+        }
+      });
+
+      // Preset Kamera
+      document.getElementById('cam-iso').addEventListener('click', () => {
+        setActiveCamBtn('cam-iso');
+        animateCameraTo({ x: 5.4, y: 3.2, z: 6.4 }, { x: -0.2, y: 0.35, z: 0 });
+      });
+
+      document.getElementById('cam-side').addEventListener('click', () => {
+        setActiveCamBtn('cam-side');
+        animateCameraTo({ x: 6.8, y: 0.65, z: 0.01 }, { x: 0, y: 0.35, z: 0 });
+      });
+
+      document.getElementById('cam-gap').addEventListener('click', () => {
+        setActiveCamBtn('cam-gap');
+        animateCameraTo({ x: 3.6, y: 1.5, z: 3.4 }, { x: 0.3, y: 1.0, z: 1.6 });
+      });
+
+      // Visual Toggles
+      document.getElementById('toggle-labels').addEventListener('change', (e) => {
+        labelGroup.visible = e.target.checked;
+      });
+
+      document.getElementById('toggle-sprocket').addEventListener('change', (e) => {
+        sprocketGroup.visible = e.target.checked;
+        const ptr = scene.getObjectByName('sprocket-pointer');
+        if (ptr) ptr.visible = e.target.checked;
+      });
+
+      // Toggle Panel Samping
+      const panel = document.getElementById('control-panel');
+      const iconClose = document.getElementById('panel-icon-close');
+      const iconOpen = document.getElementById('panel-icon-open');
+      let panelOpen = true;
+
+      document.getElementById('toggle-panel-btn').addEventListener('click', () => {
+        panelOpen = !panelOpen;
+        if (panelOpen) {
+          panel.classList.remove('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+          iconClose.classList.remove('hidden');
+          iconOpen.classList.add('hidden');
+        } else {
+          panel.classList.add('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+          iconClose.classList.add('hidden');
+          iconOpen.classList.remove('hidden');
+        }
+      });
+    }
+
+    function updatePlayButton() {
+      const iconPlay = document.getElementById('icon-play');
+      const iconPause = document.getElementById('icon-pause');
+      const playText = document.getElementById('play-text');
+      if (isPlaying) {
+        iconPlay.classList.add('hidden');
+        iconPause.classList.remove('hidden');
+        playText.textContent = 'Jeda';
+      } else {
+        iconPlay.classList.remove('hidden');
+        iconPause.classList.add('hidden');
+        playText.textContent = 'Putar Noken As';
+      }
+    }
+
+    /**
+     * =========================================================================
+     * LOOP ANIMASI UTAMA
+     * =========================================================================
+     */
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (isPlaying) {
+        camDeg = (camDeg + dt * 52) % 360;
+        document.getElementById('cam-slider').value = Math.round(camDeg);
+        updateKinematics(camDeg);
+      } else if (wiggleAnim) {
+        wiggleAnim.t += dt;
+        const wave = Math.sin(wiggleAnim.t * 28) * 0.075;
+        const wIn = wiggleAnim.inFree ? wave : 0;
+        const wEx = wiggleAnim.exFree ? -wave : 0;
+        updateKinematics(camDeg, wIn, wEx);
+        if (wiggleAnim.t >= wiggleAnim.duration) {
+          wiggleAnim = null;
+          updateKinematics(camDeg, 0, 0);
+        }
+      } else if (seesawAnim) {
+        seesawAnim.t += dt;
+        const offset = Math.sin(seesawAnim.t * 8.5) * 16;
+        const tempDeg = (seesawAnim.baseDeg + offset + 360) % 360;
+        updateKinematics(tempDeg);
+        if (seesawAnim.t >= seesawAnim.duration) {
+          camDeg = seesawAnim.baseDeg;
+          seesawAnim = null;
+          updateKinematics(camDeg);
+        }
+      }
+
+      if (camTween) {
+        camTween.progress = Math.min(1, camTween.progress + 0.045);
+        const ease = 1 - Math.pow(1 - camTween.progress, 3);
+        camera.position.lerpVectors(camTween.startPos, camTween.endPos, ease);
+        controls.target.lerpVectors(camTween.startTarget, camTween.endTarget, ease);
+        if (camTween.progress >= 1) camTween = null;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    /**
+     * =========================================================================
+     * STARTUP APLIKASI
+     * =========================================================================
+     */
+    try {
+      initScene();
+      buildLightingAndEnv();
+      buildCamshaftAndSprocket();
+      inParts = buildRockerAndValve(true);
+      exParts = buildRockerAndValve(false);
+      buildLabels();
+      setupUI();
+      updateKinematics(0);
+
+      if (document.readyState === 'complete') {
+        animate();
+      } else {
+        window.addEventListener('load', () => {
+          animate();
+        });
+      }
+    } catch (err) {
+      console.error('3D Init Error:', err);
+      const errBox = document.getElementById('error-box');
+      const errMsg = document.getElementById('error-msg');
+      if (errBox && errMsg) {
+        errMsg.textContent = err.message || 'Terjadi kesalahan saat memuat WebGL 3D.';
+        errBox.classList.remove('hidden');
+      }
+    }
+  </script>
+</body>
+</html>

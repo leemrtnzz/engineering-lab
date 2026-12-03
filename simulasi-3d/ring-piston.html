@@ -1,0 +1,1550 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Simulasi 3D Pemasangan Ring Piston (Seher) 4-Tak</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            cad: {
+              bg: '#090d14',
+              panel: 'rgba(15, 22, 34, 0.88)',
+              border: 'rgba(148, 163, 184, 0.18)',
+              accent: '#38bdf8',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090d14;
+      color: #f1f5f9;
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 45% 45%, #162235 0%, #0b111b 55%, #06090f 100%);
+      touch-action: none;
+    }
+
+    /* Custom Scrollbar for Side Panel */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.45);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.7);
+    }
+
+    /* Range Slider Styling */
+    input[type="range"].cad-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: #1e293b;
+      outline: none;
+    }
+    input[type="range"].cad-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].cad-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* Toggle Switch */
+    .toggle-checkbox:checked + .toggle-label {
+      background-color: #0284c7;
+    }
+    .toggle-checkbox:checked + .toggle-label .toggle-dot {
+      transform: translateX(18px);
+    }
+  </style>
+</head>
+<body class="select-none">
+
+  <!-- 3D Viewport Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Top-Left Header & Quick Status Badge -->
+  <header class="fixed top-3 left-3 z-20 pointer-events-none flex flex-col gap-2 max-w-[calc(100vw-4.5rem)] sm:max-w-md">
+    <div class="pointer-events-auto bg-slate-900/85 backdrop-blur-md border border-slate-700/60 rounded-2xl px-4 py-2.5 shadow-2xl flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center shrink-0">
+        <!-- Piston Icon SVG -->
+        <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="5" y="3" width="14" height="12" rx="2" />
+          <line x1="5" y1="6.5" x2="19" y2="6.5" />
+          <line x1="5" y1="9.5" x2="19" y2="9.5" />
+          <circle cx="12" cy="12.5" r="1.5" />
+          <path d="M12 14v7" />
+          <circle cx="12" cy="21" r="1" />
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-base font-bold text-slate-100 leading-tight truncate">
+          Simulasi 3D Ring Piston 4-Tak
+        </h1>
+        <p class="text-[11px] sm:text-xs text-slate-400 truncate">
+          Urutan, Arah Tanda &amp; Posisi Celah (120°) Seher
+        </p>
+      </div>
+    </div>
+
+    <!-- Camera Presets Floating Pill Bar (Desktop & Mobile) -->
+    <div class="pointer-events-auto flex flex-wrap items-center gap-1.5">
+      <button id="cam-iso" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/40 backdrop-blur-md hover:bg-sky-500/30 transition active:scale-95">
+        Isometrik
+      </button>
+      <button id="cam-top" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/80 text-slate-300 border border-slate-700/60 backdrop-blur-md hover:bg-slate-800 transition active:scale-95">
+        Tampak Atas (Cek Sudut)
+      </button>
+      <button id="cam-side" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/80 text-slate-300 border border-slate-700/60 backdrop-blur-md hover:bg-slate-800 transition active:scale-95">
+        Tampak Samping (Urutan Alur)
+      </button>
+    </div>
+  </header>
+
+  <!-- Panel Toggle Button (Top-Right) -->
+  <button id="toggle-panel-btn" title="Buka / Tutup Panel Kontrol"
+    class="fixed top-3 right-3 z-30 w-10 h-10 rounded-xl bg-slate-900/90 backdrop-blur-md border border-slate-700/70 text-slate-200 hover:text-sky-400 hover:border-sky-500/50 shadow-xl flex items-center justify-center transition active:scale-95">
+    <svg id="panel-icon-close" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+    </svg>
+    <svg id="panel-icon-open" class="w-5 h-5 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+    </svg>
+  </button>
+
+  <!-- Interactive Hint Badge (Bottom-Left) -->
+  <div class="fixed bottom-3 left-3 z-10 pointer-events-none hidden sm:flex items-center gap-2 bg-slate-900/70 backdrop-blur-md border border-slate-800/80 rounded-xl px-3 py-1.5 text-[11px] text-slate-400">
+    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+    <span>Geser: Putar 360° &bull; Scroll: Zoom &bull; Klik Kanan: Geser Posisi</span>
+  </div>
+
+  <!-- Collapsible Side Control Panel -->
+  <aside id="control-panel"
+    class="fixed z-20 right-3 top-16 bottom-3 w-[calc(100vw-1.5rem)] sm:w-[360px] max-h-[calc(100vh-4.75rem)] bg-slate-900/90 backdrop-blur-xl border border-slate-700/60 rounded-2xl shadow-2xl flex flex-col overflow-hidden transition-all duration-300 ease-out">
+
+    <!-- Step Progress Header -->
+    <div class="px-4 pt-4 pb-3 border-b border-slate-800/90 bg-slate-950/40 shrink-0">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-[11px] font-mono uppercase tracking-wider text-sky-400 font-semibold">
+          Panduan Pemasangan
+        </span>
+        <span id="step-counter" class="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 border border-slate-700">
+          Langkah 0 / 5
+        </span>
+      </div>
+
+      <!-- Visual Step Dots -->
+      <div class="grid grid-cols-6 gap-1.5 mb-3" id="step-dots">
+        <!-- Injected via JS -->
+      </div>
+
+      <!-- Prev / Auto-Play / Next Controls -->
+      <div class="flex items-center gap-2">
+        <button id="btn-prev"
+          class="flex-1 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-slate-200 border border-slate-700 transition flex items-center justify-center gap-1 active:scale-95">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+          Mundur
+        </button>
+
+        <button id="btn-autoplay"
+          class="py-2 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white shadow-lg shadow-sky-900/40 transition flex items-center justify-center gap-1.5 active:scale-95">
+          <svg id="icon-play" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
+          </svg>
+          <svg id="icon-pause" class="w-3.5 h-3.5 hidden" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M5.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75A.75.75 0 007.25 3h-1.5zM12.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75a.75.75 0 00-.75-.75h-1.5z" />
+          </svg>
+          <span id="autoplay-text">Putar</span>
+        </button>
+
+        <button id="btn-next"
+          class="flex-1 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-slate-200 border border-slate-700 transition flex items-center justify-center gap-1 active:scale-95">
+          Lanjut
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Scrollable Body -->
+    <div class="flex-1 overflow-y-auto custom-scroll p-4 space-y-4">
+
+      <!-- Active Step Technical Card -->
+      <div id="step-info-card" class="rounded-xl bg-slate-800/60 border border-slate-700/70 p-3.5 space-y-2.5">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span id="step-badge" class="inline-block text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-500/30 mb-1">
+              Persiapan
+            </span>
+            <h2 id="step-title" class="text-sm font-bold text-white leading-snug">
+              Kenali Bagian Piston (Seher)
+            </h2>
+          </div>
+          <div id="step-color-dot" class="w-4 h-4 rounded-full border-2 border-white/40 shrink-0 mt-1 bg-slate-400"></div>
+        </div>
+
+        <p id="step-desc" class="text-xs text-slate-300 leading-relaxed">
+          Perhatikan tanda <strong>IN</strong> di kepala piston (menghadap klep masuk / atas), 3 alur ring, serta lubang <strong>pen seher</strong> di sisi kiri-kanan (90° &amp; 270°).
+        </p>
+
+        <!-- Spec Grid -->
+        <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+          <div class="bg-slate-900/70 rounded-lg p-2 border border-slate-700/50">
+            <div class="text-slate-400 text-[10px]">Alur Tujuan</div>
+            <div id="spec-groove" class="font-semibold text-slate-100 mt-0.5">Alur 1, 2, &amp; 3</div>
+          </div>
+          <div class="bg-slate-900/70 rounded-lg p-2 border border-slate-700/50">
+            <div class="text-slate-400 text-[10px]">Posisi Celah (Gap)</div>
+            <div id="spec-angle" class="font-mono font-bold text-sky-300 mt-0.5">Hindari 90° &amp; 270°</div>
+          </div>
+          <div class="bg-slate-900/70 rounded-lg p-2 border border-slate-700/50">
+            <div class="text-slate-400 text-[10px]">Ciri Fisik</div>
+            <div id="spec-physical" class="font-semibold text-slate-100 mt-0.5">Aluminium + 3 Alur</div>
+          </div>
+          <div class="bg-slate-900/70 rounded-lg p-2 border border-slate-700/50">
+            <div class="text-slate-400 text-[10px]">Arah Tanda / Huruf</div>
+            <div id="spec-mark" class="font-semibold text-emerald-300 mt-0.5">Tanda IN ke Klep Masuk</div>
+          </div>
+        </div>
+
+        <!-- Warning Note -->
+        <div id="step-warning" class="rounded-lg bg-amber-500/10 border border-amber-500/30 p-2.5 text-[11px] text-amber-200 leading-relaxed flex gap-2">
+          <svg class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+          <span id="step-warning-text">Jangan pernah sejajarkan celah ring apa pun dengan sumbu lubang pen seher (90°/270°) agar oli tidak bocor dan ring tidak macet.</span>
+        </div>
+      </div>
+
+      <!-- Exploded View Slider -->
+      <div class="rounded-xl bg-slate-800/40 border border-slate-700/50 p-3.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <label for="explode-slider" class="text-xs font-semibold text-slate-200">
+            Tampilan Terpisah (Exploded View)
+          </label>
+          <span id="explode-val" class="text-xs font-mono font-bold text-sky-400">0%</span>
+        </div>
+        <input id="explode-slider" type="range" min="0" max="100" value="0" class="cad-slider" />
+        <div class="flex justify-between text-[10px] text-slate-400">
+          <span>Terpasang Rapat</span>
+          <span>Terpisah Vertikal</span>
+        </div>
+      </div>
+
+      <!-- Visual Aids Toggles -->
+      <div class="rounded-xl bg-slate-800/40 border border-slate-700/50 p-3.5 space-y-3">
+        <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold">
+          Alat Bantu Visual 3D
+        </div>
+
+        <!-- Toggle 1: Penanda Celah -->
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-200">Tampilkan Penanda Celah</span>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="toggle-beacons" class="sr-only toggle-checkbox" checked />
+            <div class="toggle-label w-10 h-5 bg-slate-700 rounded-full transition-colors duration-200 flex items-center px-0.5">
+              <div class="toggle-dot w-4 h-4 bg-white rounded-full shadow transition-transform duration-200"></div>
+            </div>
+          </label>
+        </div>
+
+        <!-- Toggle 2: Busur Derajat 120° -->
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-200">Tampilkan Busur Derajat 120°</span>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="toggle-protractor" class="sr-only toggle-checkbox" checked />
+            <div class="toggle-label w-10 h-5 bg-slate-700 rounded-full transition-colors duration-200 flex items-center px-0.5">
+              <div class="toggle-dot w-4 h-4 bg-white rounded-full shadow transition-transform duration-200"></div>
+            </div>
+          </label>
+        </div>
+
+        <!-- Toggle 3: Transparan Piston -->
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-200">Transparan Piston (X-Ray)</span>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="toggle-xray" class="sr-only toggle-checkbox" />
+            <div class="toggle-label w-10 h-5 bg-slate-700 rounded-full transition-colors duration-200 flex items-center px-0.5">
+              <div class="toggle-dot w-4 h-4 bg-white rounded-full shadow transition-transform duration-200"></div>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Legend / Ring Summary -->
+      <div class="rounded-xl bg-slate-800/40 border border-slate-700/50 p-3.5 space-y-2">
+        <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold">
+          Urutan Susunan (Atas ke Bawah)
+        </div>
+        <div class="space-y-1.5 text-[11px]">
+          <div class="flex items-center justify-between py-1 px-2 rounded-lg bg-slate-900/60 border border-slate-800">
+            <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Kompresi 1 (Alur 1)</span>
+            <span class="font-mono text-rose-300 font-semibold">60° • 1N</span>
+          </div>
+          <div class="flex items-center justify-between py-1 px-2 rounded-lg bg-slate-900/60 border border-slate-800">
+            <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span>Kompresi 2 (Alur 2)</span>
+            <span class="font-mono text-purple-300 font-semibold">300° • 2N</span>
+          </div>
+          <div class="flex items-center justify-between py-1 px-2 rounded-lg bg-slate-900/60 border border-slate-800">
+            <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Oli Tipis Atas (Alur 3)</span>
+            <span class="font-mono text-emerald-300 font-semibold">135°</span>
+          </div>
+          <div class="flex items-center justify-between py-1 px-2 rounded-lg bg-slate-900/60 border border-slate-800">
+            <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>Expander / Cacing (Alur 3)</span>
+            <span class="font-mono text-amber-300 font-semibold">180° (EX)</span>
+          </div>
+          <div class="flex items-center justify-between py-1 px-2 rounded-lg bg-slate-900/60 border border-slate-800">
+            <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-cyan-500"></span>Oli Tipis Bawah (Alur 3)</span>
+            <span class="font-mono text-cyan-300 font-semibold">225°</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- Error Fallback Box -->
+  <div id="error-box" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-6">
+    <div class="max-w-md bg-slate-900 border border-rose-500/40 rounded-2xl p-6 text-center space-y-3">
+      <h3 class="text-lg font-bold text-rose-400">Gagal Memuat WebGL 3D</h3>
+      <p id="error-msg" class="text-sm text-slate-300">Browser atau perangkat Anda mungkin tidak mendukung WebGL.</p>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    /**
+     * =========================================================================
+     * KONFIGURASI DATA LANGKAH PEMASANGAN RING PISTON 4-TAK
+     * Konvensi Sudut (Tampak Atas / Top View):
+     *   0°   = Sisi IN (Klep Masuk, -Z)
+     *   90°  = Sumbu Pen Seher Kanan (+X)  [HINDARI CELAH]
+     *   180° = Sisi EX (Klep Buang, +Z)
+     *   270° = Sumbu Pen Seher Kiri (-X)   [HINDARI CELAH]
+     * =========================================================================
+     */
+    const STEPS = [
+      {
+        step: 0,
+        badge: 'Persiapan',
+        title: 'Kenali Anatomi Piston (Seher)',
+        color: '#94a3b8',
+        groove: 'Alur 1, 2, & 3',
+        angle: 'Hindari 90° & 270°',
+        physical: 'Aluminium + Coakan Klep',
+        mark: 'Tanda "IN" ke Klep Masuk',
+        desc: 'Sebelum memasang ring, bersihkan ketiga alur piston. Perhatikan tanda <strong>IN</strong> di kepala piston (coakan klep lebih besar) yang menghadap klep masuk (0°), serta lubang <strong>pen seher</strong> di sisi 90°–270°.',
+        warning: 'Pemasangan ring selalu dimulai dari ALUR PALING BAWAH (Alur 3) naik ke atas agar tidak menggores dinding piston.'
+      },
+      {
+        step: 1,
+        badge: 'Langkah 1 • Alur 3',
+        title: 'Pasang Ring Expander (Ring Cacing)',
+        color: '#f59e0b',
+        groove: 'Alur 3 (Paling Bawah)',
+        angle: '180° (Sisi EX / Bawah)',
+        physical: 'Bergelombang, Warna Tembaga/Perunggu',
+        mark: 'Bisa Bolak-Balik (Simetris)',
+        desc: 'Pasang ring expander (ring cacing) terlebih dahulu di bagian tengah Alur 3 yang memiliki lubang drainase oli. Posisikan celah sambungannya tepat di <strong>180° (sisi EX)</strong>.',
+        warning: 'PENTING: Kedua ujung ring cacing harus bertemu rapi (adu manis) dan TIDAK BOLEH saling tumpang tindih (overlap) agar oli tidak naik ke ruang bakar!'
+      },
+      {
+        step: 2,
+        badge: 'Langkah 2 • Alur 3',
+        title: 'Pasang Ring Oli Tipis Bawah',
+        color: '#06b6d4',
+        groove: 'Alur 3 (Di Bawah Expander)',
+        angle: '225° (Geser 45° Kiri EX)',
+        physical: 'Sangat Tipis & Lentur, Baja Silver',
+        mark: 'Bisa Bolak-Balik (Tidak Ada Tanda)',
+        desc: 'Selipkan ring oli tipis pertama (Lower Side Rail) di sisi <strong>bawah</strong> ring expander pada Alur 3. Posisikan celahnya di sudut <strong>225°</strong> (bergeser ±45° ke kiri dari celah expander).',
+        warning: 'Pastikan ring duduk bebas di bawah penahan ring expander dan dapat berputar halus dengan jari.'
+      },
+      {
+        step: 3,
+        badge: 'Langkah 3 • Alur 3',
+        title: 'Pasang Ring Oli Tipis Atas',
+        color: '#10b981',
+        groove: 'Alur 3 (Di Atas Expander)',
+        angle: '135° (Geser 45° Kanan EX)',
+        physical: 'Sangat Tipis & Lentur, Baja Silver',
+        mark: 'Bisa Bolak-Balik (Tidak Ada Tanda)',
+        desc: 'Pasang ring oli tipis kedua (Upper Side Rail) di sisi <strong>atas</strong> ring expander pada Alur 3. Posisikan celahnya di sudut <strong>135°</strong> (bergeser ±45° ke kanan dari celah expander).',
+        warning: 'Celah ring oli atas (135°) dan bawah (225°) saling berseberangan 90° terhadap celah expander (180°) untuk menyapu oli secara maksimal.'
+      },
+      {
+        step: 4,
+        badge: 'Langkah 4 • Alur 2',
+        title: 'Pasang Ring Kompresi 2 (Second Ring)',
+        color: '#a855f7',
+        groove: 'Alur 2 (Tengah)',
+        angle: '300° (Sudut 120°)',
+        physical: 'Tebal, Warna Gelap / Hitam Doff',
+        mark: 'Huruf "2N" / "T" Menghadap ATAS',
+        desc: 'Pasang Ring Kompresi 2 yang berwarna lebih gelap (hitam/gunmetal) ke Alur 2. Pastikan tanda huruf <strong>"2N"</strong> menghadap ke atas (kepala piston) dan celah berada di <strong>300°</strong>.',
+        warning: 'Jangan sampai tertukar dengan Ring Kompresi 1! Ring Kompresi 2 memiliki tepi tajam (scraper) untuk membantu mengikis sisa oli.'
+      },
+      {
+        step: 5,
+        badge: 'Langkah 5 • Alur 1',
+        title: 'Pasang Ring Kompresi 1 (Top Ring)',
+        color: '#f43f5e',
+        groove: 'Alur 1 (Paling Atas)',
+        angle: '60° (Sudut 120°)',
+        physical: 'Tebal, Krom Mengkilap / Terang',
+        mark: 'Huruf "1N" / "T" Menghadap ATAS',
+        desc: 'Terakhir, pasang Ring Kompresi 1 yang berwarna krom terang ke Alur 1 paling atas. Tanda <strong>"1N"</strong> wajib menghadap ke atas, dengan celah di <strong>60°</strong> membentuk segitiga 120° sempurna.',
+        warning: 'Selesai! Cek dari "Tampak Atas (Cek Sudut)" untuk memastikan celah 60°, 180°, dan 300° membentuk 120° dan tidak ada celah di sumbu pen seher (90°/270°).'
+      }
+    ];
+
+    /**
+     * =========================================================================
+     * KONVERSI SUDUT KE KOORDINAT 3D
+     * 0° = -Z (IN), searah jarum jam saat dilihat dari atas (+Y)
+     * =========================================================================
+     */
+    function degToRad(deg) {
+      return (deg * Math.PI) / 180;
+    }
+
+    function angleToXZ(deg, radius) {
+      const rad = degToRad(deg);
+      return {
+        x: Math.sin(rad) * radius,
+        z: -Math.cos(rad) * radius
+      };
+    }
+
+    /**
+     * =========================================================================
+     * VARIABEL GLOBAL & KONSTANTA DIMENSI
+     * =========================================================================
+     */
+    let scene, camera, renderer, controls;
+    let pistonGroup, pistonBodyMesh, pistonWireMesh;
+    let rings = [];
+    let protractorGroup;
+
+    // State Aplikasi
+    let currentStep = 0;
+    let explodeFactor = 0; // 0.0 hingga 1.0
+    let showBeacons = true;
+    let autoPlayTimer = null;
+    let camTween = null;
+    const clock = new THREE.Clock();
+
+    // Dimensi Piston & Posisi Vertikal Alur Ring
+    const PISTON_R = 2.0;
+    const GROOVE_Y = {
+      g1: 1.74,       // Alur 1 (Kompresi 1)
+      g2: 1.34,       // Alur 2 (Kompresi 2)
+      g3Top: 1.00,    // Alur 3 Atas (Ring Oli Tipis Atas)
+      g3Mid: 0.88,    // Alur 3 Tengah (Ring Expander / Cacing)
+      g3Bot: 0.76     // Alur 3 Bawah (Ring Oli Tipis Bawah)
+    };
+
+    const container = document.getElementById('canvas-container');
+
+    /**
+     * =========================================================================
+     * INISIALISASI SCENE THREE.JS
+     * =========================================================================
+     */
+    function initScene() {
+      scene = new THREE.Scene();
+
+      const width = container.clientWidth || window.innerWidth;
+      const height = container.clientHeight || window.innerHeight;
+
+      camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+      camera.position.set(5.8, 4.6, 6.2);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.minDistance = 4.2;
+      controls.maxDistance = 17;
+      controls.target.set(0, 0.7, 0);
+      controls.update();
+
+      // Batalkan animasi kamera otomatis jika user mulai memutar manual
+      controls.addEventListener('start', () => {
+        camTween = null;
+      });
+
+      window.addEventListener('resize', () => {
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      });
+    }
+
+    /**
+     * =========================================================================
+     * PENCAHAYAAN STUDIO CAD
+     * =========================================================================
+     */
+    function buildLighting() {
+      const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.95);
+      hemiLight.position.set(0, 12, 0);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.9);
+      keyLight.position.set(6, 11, 7);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 1024;
+      keyLight.shadow.mapSize.height = 1024;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
+      fillLight.position.set(-7, 4, -6);
+      scene.add(fillLight);
+
+      const rimLight = new THREE.DirectionalLight(0xfde68a, 0.65);
+      rimLight.position.set(2, -5, -7);
+      scene.add(rimLight);
+
+      const topSpecLight = new THREE.PointLight(0xffffff, 1.1, 20);
+      topSpecLight.position.set(0, 6.5, 0);
+      scene.add(topSpecLight);
+    }
+
+    /**
+     * =========================================================================
+     * LINGKUNGAN LANTAI GRID TEKNIS
+     * =========================================================================
+     */
+    function buildEnvironment() {
+      const grid = new THREE.GridHelper(18, 24, 0x334155, 0x1e293b);
+      grid.position.y = -2.1;
+      grid.material.opacity = 0.45;
+      grid.material.transparent = true;
+      scene.add(grid);
+
+      // Alas bayangan melingkar di bawah piston
+      const baseGeo = new THREE.RingGeometry(2.15, 2.22, 64);
+      const baseMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.25
+      });
+      const baseRing = new THREE.Mesh(baseGeo, baseMat);
+      baseRing.rotation.x = -Math.PI / 2;
+      baseRing.position.y = -2.08;
+      scene.add(baseRing);
+    }
+
+    /**
+     * =========================================================================
+     * HELPER PEMBUAT LABEL SPRITE 3D (TEKS TAJAM DI VIEWPORT)
+     * =========================================================================
+     */
+    function createTextSprite(text, {
+      bgColor = 'rgba(15, 23, 42, 0.88)',
+      borderColor = '#38bdf8',
+      textColor = '#f8fafc',
+      fontSize = 30,
+      scale = 1.0
+    } = {}) {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = 320;
+      canvas.height = 96;
+
+      // Kotak berujung membulat
+      const pad = 8;
+      const r = 18;
+      ctx.fillStyle = bgColor;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(pad + r, pad);
+      ctx.lineTo(canvas.width - pad - r, pad);
+      ctx.quadraticCurveTo(canvas.width - pad, pad, canvas.width - pad, pad + r);
+      ctx.lineTo(canvas.width - pad, canvas.height - pad - r);
+      ctx.quadraticCurveTo(canvas.width - pad, canvas.height - pad, canvas.width - pad - r, canvas.height - pad);
+      ctx.lineTo(pad + r, canvas.height - pad);
+      ctx.quadraticCurveTo(pad, canvas.height - pad, pad, canvas.height - pad - r);
+      ctx.lineTo(pad, pad + r);
+      ctx.quadraticCurveTo(pad, pad, pad + r, pad);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = `700 ${fontSize}px "JetBrains Mono", monospace`;
+      ctx.fillStyle = textColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const spriteMat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(spriteMat);
+      sprite.scale.set(1.45 * scale, 0.44 * scale, 1);
+      sprite.renderOrder = 20;
+      return sprite;
+    }
+
+    /**
+     * =========================================================================
+     * PEMBUATAN MODEL 3D PISTON (SEHER) PROSEDURAL
+     * =========================================================================
+     */
+    function buildPiston() {
+      pistonGroup = new THREE.Group();
+      scene.add(pistonGroup);
+
+      // Profil potongan melintang (LatheGeometry) untuk badan piston + 3 alur ring
+      const rOuter = PISTON_R;
+      const rGroove12 = PISTON_R - 0.30;
+      const rGroove3 = PISTON_R - 0.36;
+      const rInner = PISTON_R - 0.32;
+
+      const points = [
+        new THREE.Vector2(0.0, 2.18),          // Pusat kepala piston (sedikit cembung)
+        new THREE.Vector2(1.55, 2.18),
+        new THREE.Vector2(1.88, 2.15),
+        new THREE.Vector2(rOuter - 0.05, 2.10),// Chamfer atas
+        new THREE.Vector2(rOuter, 2.04),
+
+        // Top Land -> Alur 1 (Kompresi 1: y = 1.74, tinggi 0.16)
+        new THREE.Vector2(rOuter, 1.82),
+        new THREE.Vector2(rGroove12, 1.82),
+        new THREE.Vector2(rGroove12, 1.66),
+        new THREE.Vector2(rOuter, 1.66),
+
+        // Second Land -> Alur 2 (Kompresi 2: y = 1.34, tinggi 0.16)
+        new THREE.Vector2(rOuter, 1.42),
+        new THREE.Vector2(rGroove12, 1.42),
+        new THREE.Vector2(rGroove12, 1.26),
+        new THREE.Vector2(rOuter, 1.26),
+
+        // Third Land -> Alur 3 (Ring Oli 3 lapis: y = 0.88, tinggi 0.40)
+        new THREE.Vector2(rOuter, 1.08),
+        new THREE.Vector2(rGroove3, 1.08),
+        new THREE.Vector2(rGroove3, 0.68),
+        new THREE.Vector2(rOuter, 0.68),
+
+        // Skirt (Rok Piston)
+        new THREE.Vector2(rOuter, -1.65),
+        new THREE.Vector2(rOuter - 0.06, -1.72),
+        new THREE.Vector2(rInner, -1.72),
+
+        // Rongga dalam piston
+        new THREE.Vector2(rInner, 1.55),
+        new THREE.Vector2(0.0, 1.62)
+      ];
+
+      const pistonGeo = new THREE.LatheGeometry(points, 72);
+      const pistonMat = new THREE.MeshStandardMaterial({
+        color: 0xcbd5e1,
+        metalness: 0.78,
+        roughness: 0.30,
+        transparent: false,
+        opacity: 1.0
+      });
+
+      pistonBodyMesh = new THREE.Mesh(pistonGeo, pistonMat);
+      pistonBodyMesh.castShadow = true;
+      pistonBodyMesh.receiveShadow = true;
+      pistonGroup.add(pistonBodyMesh);
+
+      // Wireframe halus untuk mode X-Ray
+      const wireMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.12
+      });
+      pistonWireMesh = new THREE.Mesh(pistonGeo, wireMat);
+      pistonWireMesh.visible = false;
+      pistonGroup.add(pistonWireMesh);
+
+      // Coakan Klep IN (lebih besar, di -Z / 0°) dan EX (lebih kecil, di +Z / 180°)
+      const pocketMat = new THREE.MeshStandardMaterial({
+        color: 0x64748b,
+        metalness: 0.7,
+        roughness: 0.45
+      });
+
+      const inPocket = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.56, 0.05, 32), pocketMat);
+      inPocket.position.set(0, 2.17, -1.05);
+      pistonGroup.add(inPocket);
+
+      const exPocket = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.43, 0.05, 32), pocketMat);
+      exPocket.position.set(0, 2.17, 1.08);
+      pistonGroup.add(exPocket);
+
+      // Tanda "IN" dan panah di kepala piston menghadap -Z (0°)
+      const crownCanvas = document.createElement('canvas');
+      crownCanvas.width = 256;
+      crownCanvas.height = 256;
+      const cCtx = crownCanvas.getContext('2d');
+      cCtx.clearRect(0, 0, 256, 256);
+
+      // Panah mengarah ke atas kanvas (-Z pada bidang XZ)
+      cCtx.fillStyle = '#0f172a';
+      cCtx.beginPath();
+      cCtx.moveTo(128, 28);
+      cCtx.lineTo(156, 72);
+      cCtx.lineTo(138, 72);
+      cCtx.lineTo(138, 108);
+      cCtx.lineTo(118, 108);
+      cCtx.lineTo(118, 72);
+      cCtx.lineTo(100, 72);
+      cCtx.closePath();
+      cCtx.fill();
+
+      cCtx.font = '800 58px "Inter", sans-serif';
+      cCtx.textAlign = 'center';
+      cCtx.textBaseline = 'middle';
+      cCtx.fillText('IN', 128, 152);
+
+      const crownTex = new THREE.CanvasTexture(crownCanvas);
+      crownTex.colorSpace = THREE.SRGBColorSpace;
+      const crownBadge = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.15, 1.15),
+        new THREE.MeshBasicMaterial({ map: crownTex, transparent: true, opacity: 0.88 })
+      );
+      crownBadge.rotation.x = -Math.PI / 2;
+      crownBadge.position.set(0, 2.195, -0.05);
+      pistonGroup.add(crownBadge);
+
+      // Lubang Pen Seher (Wrist Pin Bore) sepanjang sumbu X (90° & 270°)
+      const pinY = -0.38;
+      const boreOuterMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        metalness: 0.5,
+        roughness: 0.7
+      });
+      const pinBore = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.56, 0.56, PISTON_R * 2 + 0.03, 32),
+        boreOuterMat
+      );
+      pinBore.rotation.z = Math.PI / 2;
+      pinBore.position.y = pinY;
+      pistonGroup.add(pinBore);
+
+      // Pen Seher (Baja mengkilap di dalam lubang)
+      const pinMat = new THREE.MeshStandardMaterial({
+        color: 0x94a3b8,
+        metalness: 0.9,
+        roughness: 0.2
+      });
+      const wristPin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.44, 0.44, PISTON_R * 2 - 0.18, 32),
+        pinMat
+      );
+      wristPin.rotation.z = Math.PI / 2;
+      wristPin.position.y = pinY;
+      pistonGroup.add(wristPin);
+
+      // Cincin indikator merah di sekeliling lubang pen (zona larangan celah ring)
+      const warnRingGeo = new THREE.TorusGeometry(0.60, 0.028, 12, 36);
+      const warnRingMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.75 });
+
+      const warnRight = new THREE.Mesh(warnRingGeo, warnRingMat);
+      warnRight.rotation.y = Math.PI / 2;
+      warnRight.position.set(PISTON_R + 0.01, pinY, 0);
+      pistonGroup.add(warnRight);
+
+      const warnLeft = new THREE.Mesh(warnRingGeo, warnRingMat);
+      warnLeft.rotation.y = Math.PI / 2;
+      warnLeft.position.set(-PISTON_R - 0.01, pinY, 0);
+      pistonGroup.add(warnLeft);
+
+      // Lubang drainase oli di dalam Alur 3 (y = 0.88)
+      const holeMat = new THREE.MeshBasicMaterial({ color: 0x090d14 });
+      const holeGeo = new THREE.CylinderGeometry(0.065, 0.065, 0.12, 12);
+      for (let i = 0; i < 8; i++) {
+        const angle = i * 45 + 22.5;
+        const pos = angleToXZ(angle, rGroove3 + 0.01);
+        const hole = new THREE.Mesh(holeGeo, holeMat);
+        hole.position.set(pos.x, GROOVE_Y.g3Mid, pos.z);
+        hole.lookAt(0, GROOVE_Y.g3Mid, 0);
+        hole.rotateX(Math.PI / 2);
+        pistonGroup.add(hole);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * PEMBUATAN GEOMETRI RING TERBUKA (OPEN PISTON RING) PROSEDURAL
+     * Memastikan sudut celah (gapAngleDeg) 100% presisi sesuai konvensi angleToXZ
+     * =========================================================================
+     */
+    function createOpenRingGeometry({
+      innerR,
+      outerR,
+      height,
+      gapAngleDeg,
+      gapWidthDeg = 10,
+      segments = 96,
+      isWavy = false,
+      waveAmp = 0.065,
+      waveCount = 26
+    }) {
+      const startRad = degToRad(gapAngleDeg + gapWidthDeg / 2);
+      const endRad = degToRad(gapAngleDeg + 360 - gapWidthDeg / 2);
+      const totalSpan = endRad - startRad;
+
+      const positions = [];
+      const indices = [];
+
+      // Buat 4 verteks penampang untuk setiap segmen sudut:
+      // 0: inner-bottom, 1: outer-bottom, 2: outer-top, 3: inner-top
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const theta = startRad + t * totalSpan;
+        const sinT = Math.sin(theta);
+        const cosT = Math.cos(theta);
+
+        // Gelombang sinus vertikal untuk ring expander (ring cacing)
+        const yOffset = isWavy ? Math.sin(t * waveCount * Math.PI * 2) * waveAmp : 0;
+        const yBot = -height / 2 + yOffset;
+        const yTop = height / 2 + yOffset;
+
+        // x = sin(theta) * r, z = -cos(theta) * r (sesuai angleToXZ)
+        positions.push(
+          sinT * innerR, yBot, -cosT * innerR, // 0
+          sinT * outerR, yBot, -cosT * outerR, // 1
+          sinT * outerR, yTop, -cosT * outerR, // 2
+          sinT * innerR, yTop, -cosT * innerR  // 3
+        );
+      }
+
+      // Sambungkan sisi luar, atas, dalam, dan bawah antar segmen
+      for (let i = 0; i < segments; i++) {
+        const a = i * 4;
+        const b = (i + 1) * 4;
+
+        // Bottom face (0, 1)
+        indices.push(a + 0, a + 1, b + 1, a + 0, b + 1, b + 0);
+        // Outer face (1, 2)
+        indices.push(a + 1, a + 2, b + 2, a + 1, b + 2, b + 1);
+        // Top face (2, 3)
+        indices.push(a + 2, a + 3, b + 3, a + 2, b + 3, b + 2);
+        // Inner face (3, 0)
+        indices.push(a + 3, a + 0, b + 0, a + 3, b + 0, b + 3);
+      }
+
+      // Tutup kedua ujung celah (End Caps)
+      // Start cap (i = 0)
+      indices.push(0, 3, 2, 0, 2, 1);
+      // End cap (i = segments)
+      const last = segments * 4;
+      indices.push(last + 0, last + 1, last + 2, last + 0, last + 2, last + 3);
+
+      const rawGeo = new THREE.BufferGeometry();
+      rawGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      rawGeo.setIndex(indices);
+
+      // Konversi ke non-indexed agar sudut tepi ring terlihat tajam seperti logam bubut
+      const geo = rawGeo.toNonIndexed();
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    /**
+     * =========================================================================
+     * PEMBUATAN KE-5 RING PISTON + PENANDA CELAH (GAP BEACONS)
+     * =========================================================================
+     */
+    function buildAllRings() {
+      const ringConfigs = [
+        {
+          step: 1,
+          name: 'Expander',
+          label: 'Expander • 180°',
+          grooveY: GROOVE_Y.g3Mid,
+          explodeOffset: -0.35,
+          gapAngle: 180,
+          gapWidth: 8,
+          innerR: PISTON_R - 0.30,
+          outerR: PISTON_R + 0.04,
+          height: 0.06,
+          isWavy: true,
+          color: 0xd97706,
+          beaconColor: '#f59e0b',
+          metalness: 0.85,
+          roughness: 0.30,
+          mark: null
+        },
+        {
+          step: 2,
+          name: 'Oli Bawah',
+          label: 'Oli Bawah • 225°',
+          grooveY: GROOVE_Y.g3Bot,
+          explodeOffset: -0.95,
+          gapAngle: 225,
+          gapWidth: 10,
+          innerR: PISTON_R - 0.24,
+          outerR: PISTON_R + 0.075,
+          height: 0.042,
+          isWavy: false,
+          color: 0x38bdf8,
+          beaconColor: '#06b6d4',
+          metalness: 0.90,
+          roughness: 0.20,
+          mark: null
+        },
+        {
+          step: 3,
+          name: 'Oli Atas',
+          label: 'Oli Atas • 135°',
+          grooveY: GROOVE_Y.g3Top,
+          explodeOffset: 0.25,
+          gapAngle: 135,
+          gapWidth: 10,
+          innerR: PISTON_R - 0.24,
+          outerR: PISTON_R + 0.075,
+          height: 0.042,
+          isWavy: false,
+          color: 0x34d399,
+          beaconColor: '#10b981',
+          metalness: 0.90,
+          roughness: 0.20,
+          mark: null
+        },
+        {
+          step: 4,
+          name: 'Kompresi 2',
+          label: 'Komp 2 (2N) • 300°',
+          grooveY: GROOVE_Y.g2,
+          explodeOffset: 1.05,
+          gapAngle: 300,
+          gapWidth: 11,
+          innerR: PISTON_R - 0.24,
+          outerR: PISTON_R + 0.095,
+          height: 0.115,
+          isWavy: false,
+          color: 0x334155,
+          beaconColor: '#a855f7',
+          metalness: 0.65,
+          roughness: 0.42,
+          mark: '2N'
+        },
+        {
+          step: 5,
+          name: 'Kompresi 1',
+          label: 'Komp 1 (1N) • 60°',
+          grooveY: GROOVE_Y.g1,
+          explodeOffset: 1.85,
+          gapAngle: 60,
+          gapWidth: 11,
+          innerR: PISTON_R - 0.24,
+          outerR: PISTON_R + 0.10,
+          height: 0.115,
+          isWavy: false,
+          color: 0xf1f5f9,
+          beaconColor: '#f43f5e',
+          metalness: 0.95,
+          roughness: 0.14,
+          mark: '1N'
+        }
+      ];
+
+      ringConfigs.forEach((cfg) => {
+        const group = new THREE.Group();
+        scene.add(group);
+
+        const geo = createOpenRingGeometry({
+          innerR: cfg.innerR,
+          outerR: cfg.outerR,
+          height: cfg.height,
+          gapAngleDeg: cfg.gapAngle,
+          gapWidthDeg: cfg.gapWidth,
+          isWavy: cfg.isWavy
+        });
+
+        const mat = new THREE.MeshStandardMaterial({
+          color: cfg.color,
+          metalness: cfg.metalness,
+          roughness: cfg.roughness,
+          transparent: true,
+          opacity: 0.0
+        });
+
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = true;
+        group.add(mesh);
+
+        // Tanda huruf "1N" / "2N" di permukaan atas ring kompresi
+        if (cfg.mark) {
+          const markCanvas = document.createElement('canvas');
+          markCanvas.width = 128;
+          markCanvas.height = 64;
+          const mCtx = markCanvas.getContext('2d');
+          mCtx.fillStyle = cfg.mark === '1N' ? '#be123c' : '#e9d5ff';
+          mCtx.font = '800 44px "JetBrains Mono", monospace';
+          mCtx.textAlign = 'center';
+          mCtx.textBaseline = 'middle';
+          mCtx.fillText(cfg.mark, 64, 34);
+
+          const markTex = new THREE.CanvasTexture(markCanvas);
+          markTex.colorSpace = THREE.SRGBColorSpace;
+          const markPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.32, 0.16),
+            new THREE.MeshBasicMaterial({ map: markTex, transparent: true, side: THREE.DoubleSide })
+          );
+          const markPos = angleToXZ(cfg.gapAngle + 18, (cfg.innerR + cfg.outerR) / 2);
+          markPlane.position.set(markPos.x, cfg.height / 2 + 0.008, markPos.z);
+          markPlane.rotation.x = -Math.PI / 2;
+          markPlane.rotation.z = -degToRad(cfg.gapAngle + 18);
+          group.add(markPlane);
+        }
+
+        // Penanda Celah (Gap Beacon) menempel pada grup ring
+        const beaconGroup = new THREE.Group();
+        const gapInner = angleToXZ(cfg.gapAngle, PISTON_R + 0.05);
+        const gapOuter = angleToXZ(cfg.gapAngle, PISTON_R + 0.72);
+
+        const beaconColorHex = new THREE.Color(cfg.beaconColor);
+        const sphere = new THREE.Mesh(
+          new THREE.SphereGeometry(0.085, 16, 16),
+          new THREE.MeshBasicMaterial({ color: beaconColorHex })
+        );
+        sphere.position.set(gapInner.x, 0, gapInner.z);
+        beaconGroup.add(sphere);
+
+        // Garis penunjuk keluar dari celah ke label
+        const lineGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(gapInner.x, 0, gapInner.z),
+          new THREE.Vector3(gapOuter.x, 0, gapOuter.z)
+        ]);
+        const lineMat = new THREE.LineBasicMaterial({ color: beaconColorHex, transparent: true, opacity: 0.9 });
+        const pointerLine = new THREE.Line(lineGeo, lineMat);
+        beaconGroup.add(pointerLine);
+
+        // Sprite Label Sudut Celah
+        const labelPos = angleToXZ(cfg.gapAngle, PISTON_R + 1.25);
+        const labelSprite = createTextSprite(cfg.label, {
+          borderColor: cfg.beaconColor,
+          textColor: '#ffffff',
+          fontSize: 25,
+          scale: 0.92
+        });
+        labelSprite.position.set(labelPos.x, 0.08, labelPos.z);
+        beaconGroup.add(labelSprite);
+
+        group.add(beaconGroup);
+
+        // Posisi awal melayang di atas kepala piston sebelum terpasang
+        const startY = 3.6 + cfg.step * 0.35;
+        group.position.y = startY;
+        group.visible = false;
+
+        rings.push({
+          ...cfg,
+          group,
+          mesh,
+          material: mat,
+          beaconGroup,
+          beaconSphere: sphere,
+          currentY: startY,
+          targetY: startY,
+          currentOpacity: 0,
+          targetOpacity: 0,
+          currentScale: 1.15,
+          targetScale: 1.15
+        });
+      });
+    }
+
+    /**
+     * =========================================================================
+     * BUSUR DERAJAT 120° & GARIS SUMBU PEN SEHER (DI ATAS KEPALA PISTON)
+     * =========================================================================
+     */
+    function buildProtractorGuide() {
+      protractorGroup = new THREE.Group();
+      protractorGroup.position.y = 2.26;
+      scene.add(protractorGroup);
+
+      const radius = 2.75;
+
+      // Lingkaran utama busur derajat
+      const circlePoints = [];
+      for (let i = 0; i <= 128; i++) {
+        const p = angleToXZ((i / 128) * 360, radius);
+        circlePoints.push(new THREE.Vector3(p.x, 0, p.z));
+      }
+      const circleGeo = new THREE.BufferGeometry().setFromPoints(circlePoints);
+      const circleMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 });
+      protractorGroup.add(new THREE.Line(circleGeo, circleMat));
+
+      // Garis strip setiap 15°
+      for (let deg = 0; deg < 360; deg += 15) {
+        const isMajor = deg % 30 === 0;
+        const p1 = angleToXZ(deg, radius - (isMajor ? 0.16 : 0.08));
+        const p2 = angleToXZ(deg, radius + (isMajor ? 0.08 : 0.03));
+        const tickGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(p1.x, 0, p1.z),
+          new THREE.Vector3(p2.x, 0, p2.z)
+        ]);
+        const tickMat = new THREE.LineBasicMaterial({
+          color: isMajor ? 0x7dd3fc : 0x475569,
+          transparent: true,
+          opacity: isMajor ? 0.7 : 0.4
+        });
+        protractorGroup.add(new THREE.Line(tickGeo, tickMat));
+      }
+
+      // 3 Garis Sudut 120° Utama (60°, 180°, 300°)
+      const mainAngles = [
+        { deg: 60, color: 0xf43f5e },
+        { deg: 180, color: 0xf59e0b },
+        { deg: 300, color: 0xa855f7 }
+      ];
+      mainAngles.forEach(({ deg, color }) => {
+        const p = angleToXZ(deg, radius);
+        const geo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(p.x, 0, p.z)
+        ]);
+        const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.65 });
+        protractorGroup.add(new THREE.Line(geo, mat));
+      });
+
+      // Garis Larangan Sumbu Pen Seher (90° - 270°)
+      const pinLeft = angleToXZ(270, radius + 0.15);
+      const pinRight = angleToXZ(90, radius + 0.15);
+      const pinAxisGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(pinLeft.x, 0, pinLeft.z),
+        new THREE.Vector3(pinRight.x, 0, pinRight.z)
+      ]);
+      const pinAxisMat = new THREE.LineDashedMaterial({
+        color: 0xef4444,
+        dashSize: 0.18,
+        gapSize: 0.12,
+        transparent: true,
+        opacity: 0.85
+      });
+      const pinAxisLine = new THREE.Line(pinAxisGeo, pinAxisMat);
+      pinAxisLine.computeLineDistances();
+      protractorGroup.add(pinAxisLine);
+
+      // Label Derajat Utama
+      const labels = [
+        { deg: 0, text: '0° (IN)', border: '#38bdf8', textCol: '#bae6fd' },
+        { deg: 60, text: '60° (1N)', border: '#f43f5e', textCol: '#fecdd3' },
+        { deg: 90, text: '90° PEN ✕', border: '#ef4444', textCol: '#fca5a5' },
+        { deg: 180, text: '180° (EX)', border: '#f59e0b', textCol: '#fde68a' },
+        { deg: 270, text: '270° PEN ✕', border: '#ef4444', textCol: '#fca5a5' },
+        { deg: 300, text: '300° (2N)', border: '#a855f7', textCol: '#e9d5ff' }
+      ];
+
+      labels.forEach((item) => {
+        const pos = angleToXZ(item.deg, radius + 0.48);
+        const sp = createTextSprite(item.text, {
+          borderColor: item.border,
+          textColor: item.textCol,
+          fontSize: 26,
+          scale: 0.76
+        });
+        sp.position.set(pos.x, 0.05, pos.z);
+        protractorGroup.add(sp);
+      });
+    }
+
+    /**
+     * =========================================================================
+     * TRANSISI KAMERA HALUS (CAMERA PRESETS)
+     * =========================================================================
+     */
+    function animateCameraTo(pos, target) {
+      camTween = {
+        startPos: camera.position.clone(),
+        endPos: new THREE.Vector3(pos.x, pos.y, pos.z),
+        startTarget: controls.target.clone(),
+        endTarget: new THREE.Vector3(target.x, target.y, target.z),
+        progress: 0
+      };
+    }
+
+    function setActiveCamBtn(activeId) {
+      document.querySelectorAll('.cam-btn').forEach((btn) => {
+        if (btn.id === activeId) {
+          btn.className = 'cam-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/40 backdrop-blur-md hover:bg-sky-500/30 transition active:scale-95';
+        } else {
+          btn.className = 'cam-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900/80 text-slate-300 border border-slate-700/60 backdrop-blur-md hover:bg-slate-800 transition active:scale-95';
+        }
+      });
+    }
+
+    /**
+     * =========================================================================
+     * UPDATE VISUAL & UI BERDASARKAN LANGKAH AKTIF (0 - 5)
+     * =========================================================================
+     */
+    function updateStepVisuals(stepIndex, shouldMoveCamera = false) {
+      currentStep = Math.max(0, Math.min(STEPS.length - 1, stepIndex));
+      const data = STEPS[currentStep];
+
+      // Update teks kartu teknis
+      document.getElementById('step-counter').textContent = `Langkah ${currentStep} / 5`;
+      document.getElementById('step-badge').textContent = data.badge;
+      document.getElementById('step-title').textContent = data.title;
+      document.getElementById('step-desc').innerHTML = data.desc;
+      document.getElementById('spec-groove').textContent = data.groove;
+      document.getElementById('spec-angle').textContent = data.angle;
+      document.getElementById('spec-physical').textContent = data.physical;
+      document.getElementById('spec-mark').textContent = data.mark;
+      document.getElementById('step-warning-text').textContent = data.warning;
+      document.getElementById('step-color-dot').style.backgroundColor = data.color;
+
+      // Update tombol Prev / Next
+      document.getElementById('btn-prev').disabled = currentStep === 0;
+      document.getElementById('btn-next').disabled = currentStep === STEPS.length - 1;
+
+      // Update Step Dots
+      const dotsContainer = document.getElementById('step-dots');
+      Array.from(dotsContainer.children).forEach((dot, idx) => {
+        if (idx === currentStep) {
+          dot.className = 'h-2 rounded-full transition-all cursor-pointer bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]';
+        } else if (idx < currentStep) {
+          dot.className = 'h-2 rounded-full transition-all cursor-pointer bg-sky-600/80 hover:bg-sky-500';
+        } else {
+          dot.className = 'h-2 rounded-full transition-all cursor-pointer bg-slate-700 hover:bg-slate-600';
+        }
+      });
+
+      // Update target animasi setiap ring
+      rings.forEach((ring) => {
+        const installed = ring.step <= currentStep;
+        if (installed) {
+          ring.group.visible = true;
+          ring.targetOpacity = 1.0;
+          ring.targetScale = 1.0;
+          ring.targetY = ring.grooveY + ring.explodeOffset * explodeFactor;
+          ring.beaconGroup.visible = showBeacons;
+        } else {
+          ring.targetOpacity = 0.0;
+          ring.targetScale = 1.16;
+          ring.targetY = 3.4 + ring.step * 0.3;
+          ring.beaconGroup.visible = false;
+        }
+      });
+
+      // Arahkan kamera sedikit menyorot sudut celah ring yang sedang dipasang
+      if (shouldMoveCamera && currentStep > 0) {
+        const activeRing = rings.find((r) => r.step === currentStep);
+        if (activeRing) {
+          const camPos = angleToXZ(activeRing.gapAngle + 28, 7.2);
+          animateCameraTo(
+            { x: camPos.x, y: 3.9, z: camPos.z },
+            { x: 0, y: 0.9, z: 0 }
+          );
+          setActiveCamBtn('');
+        }
+      }
+    }
+
+    /**
+     * =========================================================================
+     * PENGATURAN EVENT UI & KONTROL INTERAKTIF
+     * =========================================================================
+     */
+    function setupUI() {
+      // Buat 6 titik langkah yang bisa diklik langsung
+      const dotsContainer = document.getElementById('step-dots');
+      dotsContainer.innerHTML = '';
+      STEPS.forEach((s) => {
+        const dot = document.createElement('button');
+        dot.title = `Langkah ${s.step}: ${s.title}`;
+        dot.className = 'h-2 rounded-full transition-all cursor-pointer bg-slate-700';
+        dot.addEventListener('click', () => {
+          stopAutoPlay();
+          updateStepVisuals(s.step, true);
+        });
+        dotsContainer.appendChild(dot);
+      });
+
+      // Tombol Mundur & Lanjut
+      document.getElementById('btn-prev').addEventListener('click', () => {
+        stopAutoPlay();
+        updateStepVisuals(currentStep - 1, true);
+      });
+
+      document.getElementById('btn-next').addEventListener('click', () => {
+        stopAutoPlay();
+        updateStepVisuals(currentStep + 1, true);
+      });
+
+      // Tombol Auto-Play
+      document.getElementById('btn-autoplay').addEventListener('click', () => {
+        if (autoPlayTimer) {
+          stopAutoPlay();
+        } else {
+          startAutoPlay();
+        }
+      });
+
+      // Slider Exploded View
+      const explodeSlider = document.getElementById('explode-slider');
+      const explodeVal = document.getElementById('explode-val');
+      explodeSlider.addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        explodeFactor = val / 100;
+        explodeVal.textContent = `${val}%`;
+
+        // Jika masih di langkah 0 dan user menggeser explode, otomatis tampilkan semua ring
+        if (currentStep === 0 && val > 0) {
+          updateStepVisuals(5, false);
+        } else {
+          updateStepVisuals(currentStep, false);
+        }
+      });
+
+      // Toggle Penanda Celah
+      document.getElementById('toggle-beacons').addEventListener('change', (e) => {
+        showBeacons = e.target.checked;
+        rings.forEach((r) => {
+          r.beaconGroup.visible = showBeacons && r.step <= currentStep;
+        });
+      });
+
+      // Toggle Busur Derajat 120°
+      document.getElementById('toggle-protractor').addEventListener('change', (e) => {
+        if (protractorGroup) {
+          protractorGroup.visible = e.target.checked;
+        }
+      });
+
+      // Toggle Transparan Piston (X-Ray)
+      document.getElementById('toggle-xray').addEventListener('change', (e) => {
+        const isXray = e.target.checked;
+        if (pistonBodyMesh) {
+          pistonBodyMesh.material.transparent = isXray;
+          pistonBodyMesh.material.opacity = isXray ? 0.25 : 1.0;
+          pistonBodyMesh.material.depthWrite = !isXray;
+          pistonBodyMesh.material.needsUpdate = true;
+        }
+        if (pistonWireMesh) {
+          pistonWireMesh.visible = isXray;
+        }
+      });
+
+      // Preset Kamera
+      document.getElementById('cam-iso').addEventListener('click', () => {
+        setActiveCamBtn('cam-iso');
+        animateCameraTo({ x: 5.8, y: 4.6, z: 6.2 }, { x: 0, y: 0.7, z: 0 });
+      });
+
+      document.getElementById('cam-top').addEventListener('click', () => {
+        setActiveCamBtn('cam-top');
+        // Sedikit offset Z agar orientasi IN (-Z) berada di atas layar
+        animateCameraTo({ x: 0.01, y: 9.8, z: 0.45 }, { x: 0, y: 1.2, z: 0 });
+      });
+
+      document.getElementById('cam-side').addEventListener('click', () => {
+        setActiveCamBtn('cam-side');
+        animateCameraTo({ x: 0, y: 1.25, z: 7.4 }, { x: 0, y: 1.15, z: 0 });
+      });
+
+      // Toggle Buka/Tutup Panel Samping
+      const panel = document.getElementById('control-panel');
+      const iconClose = document.getElementById('panel-icon-close');
+      const iconOpen = document.getElementById('panel-icon-open');
+      let panelOpen = true;
+
+      document.getElementById('toggle-panel-btn').addEventListener('click', () => {
+        panelOpen = !panelOpen;
+        if (panelOpen) {
+          panel.classList.remove('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+          iconClose.classList.remove('hidden');
+          iconOpen.classList.add('hidden');
+        } else {
+          panel.classList.add('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+          iconClose.classList.add('hidden');
+          iconOpen.classList.remove('hidden');
+        }
+      });
+    }
+
+    function startAutoPlay() {
+      if (currentStep >= STEPS.length - 1) {
+        updateStepVisuals(0, false);
+      }
+      document.getElementById('icon-play').classList.add('hidden');
+      document.getElementById('icon-pause').classList.remove('hidden');
+      document.getElementById('autoplay-text').textContent = 'Jeda';
+
+      autoPlayTimer = setInterval(() => {
+        if (currentStep < STEPS.length - 1) {
+          updateStepVisuals(currentStep + 1, true);
+        } else {
+          stopAutoPlay();
+        }
+      }, 2800);
+    }
+
+    function stopAutoPlay() {
+      if (autoPlayTimer) {
+        clearInterval(autoPlayTimer);
+        autoPlayTimer = null;
+      }
+      document.getElementById('icon-play').classList.remove('hidden');
+      document.getElementById('icon-pause').classList.add('hidden');
+      document.getElementById('autoplay-text').textContent = 'Putar';
+    }
+
+    /**
+     * =========================================================================
+     * LOOP ANIMASI UTAMA
+     * =========================================================================
+     */
+    function animate() {
+      requestAnimationFrame(animate);
+      const elapsed = clock.getElapsedTime();
+
+      // Animasi transisi kamera halus
+      if (camTween) {
+        camTween.progress = Math.min(1, camTween.progress + 0.045);
+        const ease = 1 - Math.pow(1 - camTween.progress, 3);
+        camera.position.lerpVectors(camTween.startPos, camTween.endPos, ease);
+        controls.target.lerpVectors(camTween.startTarget, camTween.endTarget, ease);
+        if (camTween.progress >= 1) {
+          camTween = null;
+        }
+      }
+
+      // Animasi halus pergerakan, skala, dan opasitas setiap ring
+      rings.forEach((ring) => {
+        ring.currentY += (ring.targetY - ring.currentY) * 0.11;
+        ring.currentOpacity += (ring.targetOpacity - ring.currentOpacity) * 0.14;
+        ring.currentScale += (ring.targetScale - ring.currentScale) * 0.11;
+
+        ring.group.position.y = ring.currentY;
+        ring.group.scale.set(ring.currentScale, 1, ring.currentScale);
+        ring.material.opacity = ring.currentOpacity;
+
+        if (ring.targetOpacity === 0 && ring.currentOpacity < 0.02) {
+          ring.group.visible = false;
+        }
+
+        // Efek denyut ringan pada beacon ring yang sedang aktif
+        if (ring.step === currentStep && ring.beaconGroup.visible) {
+          const pulse = 1.0 + Math.sin(elapsed * 6) * 0.25;
+          ring.beaconSphere.scale.setScalar(pulse);
+        } else {
+          ring.beaconSphere.scale.setScalar(1.0);
+        }
+      });
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    /**
+     * =========================================================================
+     * JALANKAN APLIKASI DENGAN ERROR HANDLING
+     * =========================================================================
+     */
+    try {
+      initScene();
+      buildLighting();
+      buildEnvironment();
+      buildPiston();
+      buildAllRings();
+      buildProtractorGuide();
+      setupUI();
+      updateStepVisuals(0, false);
+
+      if (document.readyState === 'complete') {
+        animate();
+      } else {
+        window.addEventListener('load', () => {
+          animate();
+        });
+      }
+    } catch (err) {
+      console.error('WebGL Init Error:', err);
+      const errBox = document.getElementById('error-box');
+      const errMsg = document.getElementById('error-msg');
+      if (errBox && errMsg) {
+        errMsg.textContent = err.message || 'Terjadi kesalahan saat menginisialisasi 3D WebGL.';
+        errBox.classList.remove('hidden');
+      }
+    }
+  </script>
+</body>
+</html>
