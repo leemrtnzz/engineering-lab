@@ -37,6 +37,6 @@ engineering-lab/
 
 ## SEO
 
-- Setelah tahu domain: `node scripts/set-domain.mjs https://domainanda.com` (mengganti `https://your-domain.com` di `index.html`, `robots.txt`, `sitemap.xml`).
+- Setelah tahu domain: `node scripts/set-domain.mjs https://domainanda.com` (mengganti `https://lab2.trsh.me` di `index.html`, `robots.txt`, `sitemap.xml`).
 - Tiap modul punya URL hash yang bisa dibagikan (`index.html#/dtc`), dan judul + deskripsi halaman ikut berubah saat modul dibuka.
 - Hash tidak dihitung sebagai URL terpisah oleh mesin pencari; sitemap hanya berisi halaman utama.

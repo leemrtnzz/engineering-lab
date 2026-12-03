@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-const PLACEHOLDER = 'https://your-domain.com';
+const PLACEHOLDER = 'https://lab2.trsh.me';
 const target = (process.argv[2] || '').replace(/\/+$/, '');
 
 if (!/^https?:\/\/[^\s/]+$/.test(target)) {
